@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -757,7 +757,7 @@ wheels = [
 [[package]]
 name = "joblens-contracts"
 version = "0.2.0"
-source = { git = "https://github.com/BD-WM-SA-D/joblens#9750b1a64f4336493c0e8173425c85705e252c8a" }
+source = { git = "https://github.com/BD-WM-SA-D/joblens#1d24512882d5a7c7444fb0457c6e7ac440ed1bcc" }
 dependencies = [
     { name = "pyyaml" },
 ]
