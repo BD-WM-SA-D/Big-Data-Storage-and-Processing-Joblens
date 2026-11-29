@@ -6,7 +6,7 @@ sources:
     schema: silver
     description: >
       Bảng silver (contract joblens): job_postings*, job_postings_history do repo này ghi (spark-jobs);
-      job_skills, job_dedup, review_aspects do image Web Mining ghi (ADR 0001 D3) – repo này chỉ tạo bảng và đọc.
+      job_skills, review_aspects do image Web Mining ghi (ADR 0001 D3) – repo này chỉ tạo bảng và đọc.
     tables:
       - name: job_postings
         description: Tin đã chuẩn hóa – joblens/schemas/tables/silver/job_postings.yaml 0.2.0
@@ -55,14 +55,6 @@ sources:
           - name: job_uid
             data_tests: [not_null]
           - name: skill_id
-            data_tests: [not_null]
-
-      - name: job_dedup
-        description: Nhóm tin trùng – image job-dedup (WM) ghi; joblens silver.job_dedup 0.1.1
-        columns:
-          - name: job_uid
-            data_tests: [not_null, unique]
-          - name: dup_group_id
             data_tests: [not_null]
 
       - name: review_aspects

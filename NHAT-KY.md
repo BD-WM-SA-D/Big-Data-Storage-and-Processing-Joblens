@@ -2,6 +2,13 @@
 
 Chỉ ghi sự kiện đáng nhớ: đổi hợp đồng hoặc file cấu hình chung, ghép hệ thống, chốt số liệu, quyết định quan trọng. Việc thường ngày đã có lịch sử git. Mục mới đặt trên cùng, vài dòng là đủ – xem [repo-routing](https://github.com/BD-WM-SA-D/joblens/blob/main/docs/repo-routing.md), mục Nhật ký.
 
+## 2026-11-29 · LTD6205 · không qua PR
+
+- **Sửa:** `airflow/dags/joblens_pipeline.py` (bỏ `mining_dedup`, `mining_skills` giới hạn 2 CPU), `deploy/mining/images.env` + `install.sh` (commit riêng từng image: skill-extractor `0a4b9c1`, absa-scorer `17b4730`; `STUB_MISSING=1`), `deploy/airflow/install.sh`, dbt gold `mart_skill_demand_monthly`, `dim_company` (đếm theo `job_uid`), `sources.yml`, `scripts/report-real-ingest.sh` (mục 6 theo nguồn, 6b), test, docs.
+- **Lý do:** WM bỏ dedup và giao skill-extractor tối ưu CPU (issue #5, đề xuất ghép của WM 28/11).
+- **Ảnh hưởng repo khác:** `joblens` – PR sửa mô tả `job_count` của 3 contract gold (cần merge trước); PTTKHT – số tin gold có thể đếm một việc hai lần. Đã nhắn nhóm: <chưa>.
+- **AI:** Claude Code – sửa DAG, script, dbt, test, docs; <người kiểm tra> đã kiểm tra
+
 ## 2026-10-17 · LTD6205 · không qua PR
 
 - **Tạo:** `deploy/kafka/`, `deploy/storage/`, `deploy/trino/`, `deploy/spark/`, `deploy/lib.sh`, `deploy/smoke-e2e.sh`, `deploy/README.md`, `spark-jobs/bronze_jobs.py`, `spark-jobs/Dockerfile`, `tests/test_bronze_jobs.py`, `pyproject.toml`, `uv.lock`

@@ -3,8 +3,8 @@
 
 ```
 silver_job_postings → silver_job_history → bronze_reviews → gx_validate_silver ─┬→ mining_enabled → mining_skills
-                                                                                │    → mining_dedup → mining_absa
-                                                                                │    → dbt_build_gold (none_failed)
+                                                                                │    → mining_absa → dbt_build_gold
+                                                                                │      (none_failed)
                                                                                 └→ spark_analytics → iceberg_maintenance
 ```
 
@@ -13,10 +13,11 @@ silver_job_postings → silver_job_history → bronze_reviews → gx_validate_si
 - **silver_job_history** – Spark tính lại lịch sử phiên bản (SCD loại 2) của các tin có bản crawl mới, từ mọi lần
   crawl trong bronze, rồi một lệnh `MERGE INTO` vào `silver.job_postings_history` (chỉ ghi dòng thay đổi).
 - **bronze_reviews** – Spark đọc review thô `reviews.raw.*.v1` → `bronze.reviews_raw` (MERGE chỉ thêm, không trùng);
-  tạo sẵn 3 bảng silver mà image Web Mining ghi (rỗng nếu chưa chạy image).
-- **mining_enabled → mining_skills → mining_dedup → mining_absa** – image mô hình của Web Mining (ADR 0001 D3):
-  `skill-extractor` → `silver.job_skills`, `job-dedup` → `silver.job_dedup`, `absa-scorer` → `silver.review_aspects`.
-  Variable `joblens_mining_mode` = `off` (mặc định) thì bỏ qua cả ba, gold vẫn chạy; `stub`/`full` do
+  tạo sẵn các bảng silver mà image Web Mining ghi (rỗng nếu chưa chạy image).
+- **mining_enabled → mining_skills → mining_absa** – image mô hình của Web Mining (ADR 0001 D3):
+  `skill-extractor` → `silver.job_skills`, `absa-scorer` → `silver.review_aspects`. WM bỏ `job-dedup` từ 28/11
+  (issue #5): DAG không chạy task này nữa, gold đếm theo `job_uid`.
+  Variable `joblens_mining_mode` = `off` (mặc định) thì bỏ qua các task này, gold vẫn chạy; `stub`/`full` do
   `deploy/mining/install.sh` đặt. Repo này chỉ lên lịch và cấp cấu hình, không ghi các bảng đó.
 - **gx_validate_silver** – Great Expectations kiểm tra silver (khóa, danh mục, khoảng lương, mã tỉnh, độ phủ);
   có kỳ vọng hỏng thì task đỏ và hai task sau không chạy – gold giữ bản cũ, không bị ghi đè bằng dữ liệu sai.
@@ -48,16 +49,19 @@ SPARK_IMAGE = "{{ var.value.joblens_spark_image }}"
 DBT_IMAGE = "{{ var.value.joblens_dbt_image }}"
 # 0 = Spark local mode trong pod task (máy 8 GB, JOBLENS_PROFILE=lite); mặc định 1 executor
 SPARK_EXECUTORS = "{{ var.value.get('joblens_spark_executors', '1') }}"
-# Image mô hình Web Mining (deploy/mining/install.sh): off | stub | full – off thì 3 task mô hình bị bỏ qua
+# Image mô hình Web Mining (deploy/mining/install.sh): off | stub | full – off thì các task mô hình bị bỏ qua
 MINING_MODE = "{{ var.value.get('joblens_mining_mode', 'off') }}"
 # Chỉ đưa tin crawl thật vào mô hình (--sources, WM 0.1.1/0.2.1): bỏ vietjobs và dữ liệu mô phỏng synthetic – bản mô
-# phỏng trùng tiêu đề + công ty với tin VietJobs gốc nên job-dedup sẽ gộp chúng
+# phỏng trùng tiêu đề + công ty với tin VietJobs gốc, đưa vào thì làm lệch số đếm của gold
 MINING_SOURCES = "{{ var.value.get('joblens_mining_sources', 'topcv,itviec') }}"
 # Chạy tăng dần: chỉ tin có updated_ts (do silver_job_postings đặt lúc MERGE) từ lần chạy thành công trước. Gối lên
 # phần của lần trước một chút là chủ ý – image ghi bằng "xóa theo khóa rồi ghi" nên xử lý lại không sinh trùng.
-# Lần chạy đầu (chưa có lần thành công) truyền chuỗi rỗng → image xử lý toàn bộ.
+# Lần chạy đầu (chưa có lần thành công) truyền chuỗi rỗng → image xử lý toàn bộ. Trigger với
+# {"mining_full_refresh": true} (Airflow → Trigger → Run config) cũng truyền chuỗi rỗng: dùng khi đổi bản image
+# (stub → thật, bản mô hình mới) cần chạy lại mô hình trên mọi tin, không chỉ tin mới đổi.
 CHANGED_SINCE = (
-    "{{ prev_start_date_success.isoformat() if prev_start_date_success else '' }}"
+    "{{ '' if params.mining_full_refresh else "
+    "(prev_start_date_success.isoformat() if prev_start_date_success else '') }}"
 )
 
 
@@ -120,6 +124,7 @@ def mining_task(
     output_table: str,
     extra_args: list[str] | None = None,
     memory: str = "1Gi",
+    cpu: str | None = None,
 ) -> KubernetesPodOperator:
     """Task chạy image mô hình của Web Mining theo hợp đồng ADR 0001 D3. Image đọc/ghi Iceberg bằng pyiceberg qua
     REST catalog (biến JOBLENS_*), chỉ ghi bảng của WM; repo này chỉ cấp cấu hình, bảng và lịch chạy."""
@@ -146,7 +151,7 @@ def mining_task(
         ],
         container_resources=k8s.V1ResourceRequirements(
             requests={"cpu": "250m", "memory": "512Mi"},
-            limits={"memory": memory},
+            limits={"memory": memory, **({"cpu": cpu} if cpu else {})},
         ),
         labels={"app.kubernetes.io/part-of": "joblens", "joblens/owner": "web-mining"},
         get_logs=True,
@@ -163,6 +168,8 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     default_args={"retries": 1, "retry_delay": timedelta(minutes=2)},
+    # mining_full_refresh = True: mô hình WM xử lý lại mọi tin (xem CHANGED_SINCE)
+    params={"mining_full_refresh": False},
     tags=["joblens", "it4931"],
     doc_md=__doc__,
 ) as dag:
@@ -180,15 +187,13 @@ with DAG(
         # chỉ bỏ qua task ngay sau; các task sau tự tính theo trigger rule → dbt_build_gold (none_failed) vẫn chạy
         ignore_downstream_trigger_rules=False,
     )
-    # skill-extractor bản ml chạy PhoBERT trên CPU (image 3,4 GB) → giới hạn 4 Gi; hai job còn lại không dùng torch
+    # skill-extractor bản ml chạy PhoBERT trên CPU (image ~3 GB) → giới hạn 4 Gi RAM, 2 CPU: từ 0.2.1-0a4b9c1 image
+    # đặt số luồng torch theo giới hạn CPU của pod (không đặt thì lấy số nhân của cả node, các pod tranh nhau) –
+    # WM đo với 2 CPU, 20 tin: 93 s → 35 s (issue #5). absa-scorer không dùng torch.
     skills = mining_task(
         "mining_skills", "skill_extractor", "silver.job_postings", "silver.job_skills",
-        extra_args=["--changed-since", CHANGED_SINCE], memory="4Gi",
+        extra_args=["--changed-since", CHANGED_SINCE], memory="4Gi", cpu="2",
     )  # fmt: skip
-    # dedup cần cả kho tin crawl để so cặp → không chạy tăng dần (WM không nhận --changed-since cho job này)
-    dedup = mining_task(
-        "mining_dedup", "job_dedup", "silver.job_postings", "silver.job_dedup"
-    )
     # absa: KHÔNG truyền --changed-since – mốc của job này là crawl_ts (thời điểm crawl), mà review crawl từ trước
     # rồi mới gửi vào Kafka (replay) có crawl_ts cũ hơn lần chạy trước nên sẽ bị bỏ sót. Review ít (vài trăm) nên
     # xử lý lại toàn bộ mỗi lần; đề nghị WM đổi mốc sang ingest_ts (cột của bronze) – issue #2.
@@ -211,7 +216,7 @@ with DAG(
         get_logs=True,
         on_finish_action="delete_succeeded_pod",
         startup_timeout_seconds=300,
-        trigger_rule="none_failed",  # chạy cả khi 3 task mô hình bị bỏ qua (chế độ off), không chạy khi có lỗi
+        trigger_rule="none_failed",  # chạy cả khi các task mô hình bị bỏ qua (chế độ off), không chạy khi có lỗi
     )
 
     quality = spark_task("gx_validate_silver", "gx_silver")
@@ -222,5 +227,5 @@ with DAG(
 
     # tuần tự để vừa máy 8 GB: không chạy hai job Spark cùng lúc (dbt và image stub nhẹ, chạy song song với Spark)
     silver >> history >> reviews >> quality >> [mining_gate, analytics]
-    mining_gate >> skills >> dedup >> absa >> gold
+    mining_gate >> skills >> absa >> gold
     analytics >> maintenance

@@ -2,12 +2,12 @@
 -- Công ty gộp giữa tin tuyển dụng (silver.job_postings) và review (silver.review_aspects của WM) theo company_key.
 -- * company_key của tin: normalize.company_key (repo này); của review: absa-scorer (WM) tính theo cùng quy tắc nhưng là
 --   bản code riêng – đề xuất đưa vào joblens_contracts (issue #2); hai bản lệch thì một công ty tách thành hai dòng.
--- * job_count đếm theo nhóm tin trùng (silver.job_dedup); review_count = số review có ít nhất một khía cạnh.
+-- * job_count đếm theo job_uid (WM bỏ dedup từ 28/11 – BD issue #5).
+-- * review_count = số review có ít nhất một khía cạnh.
 -- * Bỏ synthetic (mô phỏng/demo). company_name = tên gặp nhiều nhất (tin trước, review sau), thiếu thì company_key.
 with jobs as (
-    select p.company_key, p.company_name, p.source, coalesce(d.dup_group_id, p.job_uid) as grp
+    select p.company_key, p.company_name, p.source, p.job_uid as grp
     from {{ source('silver', 'job_postings') }} p
-    left join {{ source('silver', 'job_dedup') }} d on d.job_uid = p.job_uid
     where p.company_key is not null and p.source <> 'synthetic'
 ),
 

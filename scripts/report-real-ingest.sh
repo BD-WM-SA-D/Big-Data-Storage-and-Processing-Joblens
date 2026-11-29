@@ -64,22 +64,19 @@ SELECT f AS changed_field, count(*) AS versions
 FROM iceberg.silver.job_postings_history CROSS JOIN UNNEST(changed_fields) AS t (f)
 WHERE source IN $CRAWL GROUP BY 1 ORDER BY 2 DESC"
 
-q "6. Kết quả mô hình Web Mining trên tin crawl" "
-SELECT 'job_skills' AS bang, count(*) AS rows, count(DISTINCT s.job_uid) AS jobs,
-       round(1e0 * count(*) / nullif(count(DISTINCT s.job_uid), 0), 2) AS per_job, max(s.extractor_version) AS version
+q "6. Kết quả mô hình Web Mining trên tin crawl (F6: so với số WM chạy cùng image, cùng file ngoài cụm)" "
+SELECT 'job_skills: ' || p.source AS bang, count(*) AS rows, count(DISTINCT s.job_uid) AS jobs,
+       round(1e0 * count(*) / nullif(count(DISTINCT s.job_uid), 0), 2) AS per_job,
+       array_join(array_agg(DISTINCT s.extractor_version), ', ') AS version
 FROM iceberg.silver.job_skills s JOIN iceberg.silver.job_postings p ON p.job_uid = s.job_uid WHERE p.source IN $CRAWL
+GROUP BY p.source
 UNION ALL
-SELECT 'job_dedup: nhóm > 1 tin', count(*), sum(n), NULL, max(v) FROM (
-  SELECT d.dup_group_id, count(*) AS n, max(d.dedup_version) AS v FROM iceberg.silver.job_dedup d
-  JOIN iceberg.silver.job_postings p ON p.job_uid = d.job_uid WHERE p.source IN $CRAWL
-  GROUP BY 1 HAVING count(*) > 1)
-UNION ALL
-SELECT 'job_dedup: nhóm khác trang', count(*), NULL, NULL, NULL FROM (
-  SELECT d.dup_group_id FROM iceberg.silver.job_dedup d JOIN iceberg.silver.job_postings p ON p.job_uid = d.job_uid
-  WHERE p.source IN $CRAWL GROUP BY 1 HAVING count(DISTINCT p.source) > 1)
-UNION ALL
-SELECT 'review_aspects', count(*), count(DISTINCT review_uid), NULL, max(model_version)
+SELECT 'review_aspects', count(*), count(DISTINCT review_uid), NULL, array_join(array_agg(DISTINCT model_version), ', ')
 FROM iceberg.silver.review_aspects"
+q "6b. Tin crawl chưa có dòng kỹ năng nào (mô hình bỏ sót hoặc tin không nêu kỹ năng)" "
+SELECT p.source, count(*) AS jobs_without_skills FROM iceberg.silver.job_postings p
+WHERE p.source IN $CRAWL AND NOT EXISTS (SELECT 1 FROM iceberg.silver.job_skills s WHERE s.job_uid = p.job_uid)
+GROUP BY 1 ORDER BY 1"
 
 q "7. Gold đọc kết quả mô hình" "
 SELECT 'mart_skill_demand_monthly' AS bang, count(*) AS rows FROM iceberg.gold.mart_skill_demand_monthly

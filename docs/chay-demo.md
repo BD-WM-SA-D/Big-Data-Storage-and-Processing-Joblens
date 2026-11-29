@@ -251,7 +251,7 @@ ghi trong docs/. Việc tiếp: đo lại batch vs streaming, đo compaction, gh
 
 | Câu hỏi | Trả lời + chỉ vào đâu |
 |---|---|
-| Xử lý trùng thế nào? | Bronze giữ mọi bản; silver `MERGE` theo `job_uid = sha1(source:source_job_id)` → Grafana bronze > silver; GX kiểm `job_uid` không trùng. Trùng giữa các trang (gần giống) là phần Web Mining (`silver.job_dedup`, ADR 0001 D5) |
+| Xử lý trùng thế nào? | Bronze giữ mọi bản; silver `MERGE` theo `job_uid = sha1(source:source_job_id)` → Grafana bronze > silver; GX kiểm `job_uid` không trùng. Trùng giữa các trang: WM bỏ dedup từ 28/11 (issue #5) nên gold đếm theo `job_uid` – một việc đăng ở hai trang tính hai lần, đã nêu là giới hạn |
 | Vì sao Kappa, không Lambda? | Một mã nạp cho dữ liệu sống và lịch sử; silver/gold cần MERGE + dbt + GX nên chạy batch; số đo p95 streaming ~60 s vs batch ~122 s, hai đường cho cùng tập khóa – `docs/adr/0001-lambda-vs-kappa.md`, `benchmarks/batch_vs_streaming.md` |
 | Vì sao không dùng HDFS? | S3 API (SeaweedFS) là chuẩn lưu trữ đối tượng phổ biến, nhẹ cho cụm một máy; Iceberg chạy trên S3 nên có ACID, snapshot, schema evolution mà HDFS thuần không có |
 | Dữ liệu đến trễ? | Event time `crawl_ts` + watermark 10 phút (phần 4, bước 7) |

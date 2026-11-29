@@ -59,9 +59,7 @@ def con():
         ('j4', 'vietjobs', 'C', 'c', NULL, TIMESTAMPTZ '2026-10-06 00:00:00+00', 'IT'),
         ('j5', 'synthetic', 'A', 'a', NULL, TIMESTAMPTZ '2026-10-06 00:00:00+00', 'IT')
     ) t(job_uid, source, company_name, company_key, posted_date, first_seen_ts, category_source)""")
-    # j1 (TopCV) và j2 (ITviec) là cùng một tin – job-dedup gom vào nhóm j2; j3, j6 chưa qua dedup
-    c.execute("""CREATE TABLE silver.job_dedup AS SELECT * FROM (VALUES
-        ('j1', 'j2', 0.9), ('j2', 'j2', NULL)) t(job_uid, dup_group_id, score)""")
+    # j1 (TopCV) và j2 (ITviec) cùng một việc; WM bỏ dedup (BD issue #5) nên gold đếm hai tin
     c.execute("""CREATE TABLE silver.job_skills AS SELECT * FROM (VALUES
         ('j1', 'sk:python', 'Python'), ('j2', 'sk:python', 'python'), ('j2', 'sk:sql', 'SQL'),
         ('j3', 'sk:python', 'Python'), ('j4', 'sk:python', 'Python'), ('j5', 'sk:sql', 'SQL')
@@ -100,20 +98,20 @@ def test_dim_skill_label_is_most_frequent_form(con):
     ]
 
 
-def test_skill_demand_counts_dup_groups_and_skips_vietjobs_synthetic(con):
+def test_skill_demand_counts_job_uid_and_skips_vietjobs_synthetic(con):
     rows = q(
         con,
         """SELECT strftime(month, '%Y-%m'), skill_id, category_source, job_count, share, mom_change
                     FROM gold.mart_skill_demand_monthly ORDER BY 1, 2, 3""",
     )
     got = {(r[0], r[1], r[2]): r[3:] for r in rows}
-    # tháng 9: nhóm {j1, j2} (tháng sớm nhất là posted_date 10/09 của j1) – đếm một lần dù có 2 tin
+    # tháng 9: j1 (posted_date 10/09) và j2 (first_seen 20/09) – cùng việc nhưng đếm hai tin (không còn dedup)
     assert got[("2026-09", "sk:python", "ALL")] == (
-        1,
+        2,
         1.0,
         None,
     )  # không có tháng 8 → mom null
-    assert got[("2026-09", "sk:sql", "IT")] == (1, 1.0, None)
+    assert got[("2026-09", "sk:sql", "IT")] == (1, 0.5, None)
     # tháng 10: j3 (Sales, python), j6 (IT, không kỹ năng); j4 vietjobs và j5 synthetic bị bỏ
     assert got[("2026-10", "sk:python", "ALL")] == (1, 0.5, pytest.approx(-50.0))
     assert got[("2026-10", "sk:python", "Sales")] == (
@@ -129,8 +127,8 @@ def test_dim_company_merges_jobs_and_reviews(con):
     assert set(rows) == {"a", "b", "c"}  # 'x' chỉ có review synthetic → bỏ
     name, sources, jobs, reviews = rows["a"]
     assert (
-        sources == ["itviec", "topcv"] and jobs == 1 and reviews == 2
-    )  # j1+j2 một nhóm; r1, r2
+        sources == ["itviec", "topcv"] and jobs == 2 and reviews == 2
+    )  # j1, j2 đếm riêng; r1, r2
     assert name in ("A JSC", "Công ty A")
     assert rows["b"][2:] == (2, 0)
 

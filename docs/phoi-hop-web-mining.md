@@ -36,7 +36,7 @@ thái và báo nhóm chat.
 | 2 | Lỗi parse | `parse_error.v1.json`, topic `dlq.parse_errors.v1` | parser gửi lỗi vào topic | đọc, báo tỉ lệ lỗi theo nguồn (Grafana) | 🟡 producer gửi message sai schema vào DLQ | ⬜ chưa có job đọc |
 | 3 | Review công ty | `review.v1.json`, topic `reviews.raw.<nguồn>.v1` | crawler review | `bronze.reviews_raw` | 🟡 producer gửi `reviews.raw.itviec.v1` (144 review), chưa gửi vào cụm | ✅ `bronze_reviews` (task DAG) → `bronze.reviews_raw`, MERGE chỉ thêm |
 | 4 | Trích kỹ năng | `silver/job_skills.yaml` | image `skill-extractor` (+ stub) ghi `silver.job_skills` | task Airflow gọi image; dbt `gold.dim_skill`, `gold.mart_skill_demand_monthly` | ✅ image 0.2.0 (stub + full, F1 0,730) – **cần sửa pyiceberg-core** (mục 8) | ✅ bảng, task `mining_skills`, dbt `dim_skill`, `mart_skill_demand_monthly` – chờ chạy trên cụm |
-| 5 | Dedup giữa các trang | `silver/job_dedup.yaml` | image `job-dedup` (+ stub) | task Airflow; gold đếm theo `dup_group_id` (`mart_salary_role_region` đang đếm theo `job_uid`, có ghi chú chỗ đổi) | ✅ image (stub + full) – cần sửa pyiceberg-core | 🟡 bảng, task `mining_dedup`; mart mới đếm theo `dup_group_id`; `mart_salary_role_region` chưa đổi (chờ nhóm) |
+| 5 | Dedup giữa các trang | `silver/job_dedup.yaml` | image `job-dedup` (+ stub) | task Airflow; gold đếm theo `dup_group_id` (`mart_salary_role_region` đang đếm theo `job_uid`, có ghi chú chỗ đổi) | ❌ WM bỏ từ 28/11 (issue #5) | ❌ bỏ task `mining_dedup` (29/11); gold đếm theo `job_uid`; bảng còn tạo vì contract chưa xóa |
 | 6 | ABSA review | `silver/review_aspects.yaml` | image `absa-scorer` | task Airflow; dbt `gold.mart_company_aspect_sentiment`, `gold.dim_company` | ✅ image (stub + full) – cần sửa pyiceberg-core | ✅ bảng, task `mining_absa`, dbt `dim_company`, `mart_company_aspect_sentiment` – chờ chạy trên cụm |
 | 7 | Gợi ý việc làm (đánh giá offline) | `silver/reco_scores.yaml`, `gold/mart_job_reco_candidates.yaml`, ADR 0002 | image `recsys-scorer` | dbt `mart_job_reco_candidates`; `event-generator` ghi `events.user.v1` | ⬜ | ⬜ |
 | 8 | Tìm kiếm, gợi ý trực tuyến | `api/search.v1.yaml`, `api/mining.v1.yaml` | image `search-service`, `mining-service` | Deployment + Service trên K8s, đặt `JOBLENS_SEARCH_URL` | ⬜ | ⬜ |
@@ -106,17 +106,17 @@ Không gửi dữ liệu crawl ra dịch vụ ngoài; không commit dữ liệu 
 
 ## 8. Ghép image mô hình WM vào DAG (2026-11-21, issue #2)
 
-**Luồng:** `bronze_reviews` → `gx_validate_silver` → `mining_enabled` → `mining_skills` → `mining_dedup` → `mining_absa`
-→ `dbt_build_gold`. Mỗi task mô hình là một pod chạy image WM với đúng tham số D3
+**Luồng:** `bronze_reviews` → `gx_validate_silver` → `mining_enabled` → `mining_skills` → `mining_absa` → `dbt_build_gold`
+(`mining_dedup` bỏ từ 29/11 – xem cuối mục). Mỗi task mô hình là một pod chạy image WM với đúng tham số D3
 (`--input-table … --output-table … --run-id {{ run_id }}`), biến `JOBLENS_*` và Secret `joblens-s3`.
 
 | Thành phần | File | Ghi chú |
 |---|---|---|
-| Phiên bản image | `deploy/mining/images.env` | `WM_REF` (commit WM) + phiên bản theo `models.yaml` của WM; tag `<phiên bản>-<commit>[-stub]` |
+| Phiên bản image | `deploy/mining/images.env` | commit riêng cho từng image (`SKILL_EXTRACTOR_REF`, `ABSA_SCORER_REF`) + phiên bản theo `models.yaml` của WM; `WM_REF` = mã producer; tag `<phiên bản>-<commit>[-stub]` |
 | Build + nạp image, tạo bảng, bật DAG | `deploy/mining/install.sh [stub\|full\|off]` | clone WM đúng commit vào `~/.cache/joblens/`, build **bằng Dockerfile của WM** (repo này không chứa code mô hình), `k3d image import`, ghi ConfigMap `joblens-mining`, cài lại Airflow |
 | Bảng | `spark-jobs/mining_tables.py` (gọi trong `bronze_reviews`) | BD tạo bảng đúng contract (image không tự tạo), không ghi dòng nào |
-| Bật/tắt | Airflow Variable `joblens_mining_mode` (qua Helm values) | `off` (mặc định): 3 task bị bỏ qua, gold vẫn chạy; `stub`/`full`: chạy image |
-| Gold | `dbt/models/gold/{dim_skill,mart_skill_demand_monthly,dim_company,mart_company_aspect_sentiment}.sql` | đếm theo `dup_group_id`; bỏ `vietjobs` (skill demand) và `synthetic`; kiểm thử DuckDB `tests/test_dbt_mining_marts.py` |
+| Bật/tắt | Airflow Variable `joblens_mining_mode` (qua Helm values) | `off` (mặc định): các task mô hình bị bỏ qua, gold vẫn chạy; `stub`/`full`: chạy image |
+| Gold | `dbt/models/gold/{dim_skill,mart_skill_demand_monthly,dim_company,mart_company_aspect_sentiment}.sql` | đếm theo `job_uid` (từ 29/11, trước đó `dup_group_id`); bỏ `vietjobs` (skill demand) và `synthetic`; kiểm thử DuckDB `tests/test_dbt_mining_marts.py` |
 
 **Cập nhật 2026-11-24 – WM `17b4730` đã sửa:** thêm `pyiceberg-core` (ghi được bảng partition), `models.yaml` có
 `version`/`tag` cho cả 3 image (skill-extractor 0.2.1, job-dedup 0.1.1, absa-scorer 0.1.1), tham số `--sources` và
@@ -148,6 +148,17 @@ bước bỏ tiền tố "Quận/Huyện" và alias quận Đà Nẵng, độ ph
 **Đã chạy trên cụm (2026-11-21, `2f94ca0`, chế độ `off`):** tạo `bronze.reviews_raw` và 3 bảng silver của WM; `dbt build`
 PASS=53, ERROR=0 (4 bảng gold mới dựng được, bảng đọc kết quả WM còn rỗng).
 
-**Còn mở:** buổi chạy chung producer → Kafka cụm BD; đo RAM/thời gian image full trên 50k tin; đếm theo `dup_group_id`
-trong `mart_salary_role_region` (đổi số đã chốt – chờ nhóm, cùng lúc sửa lỗi dòng `ALL` đếm trùng tin nhiều địa điểm);
+**2026-11-29 – WM bỏ dedup, `skill-extractor` bản mới (issue #5, đề xuất ghép của WM 28/11):**
+
+- DAG bỏ task `mining_dedup`; `install.sh` không build `job-dedup`. Gold (`mart_skill_demand_monthly`, `dim_company`)
+  đếm theo `job_uid`, không đọc `silver.job_dedup` nữa. Hệ quả: một việc đăng ở hai trang tính hai lần trong gold.
+  Bảng `silver.job_dedup` vẫn được tạo vì contract còn ở `joblens` (chờ PTTKHT xác nhận bỏ `dup_group_id` trong
+  `mining.v1.yaml`). Mô tả cột `job_count` của 3 contract gold ở `joblens` cần sửa "đếm theo dup_group_id" → `job_uid`.
+- `skill-extractor` → `0.2.1-0a4b9c1` (đặt số luồng torch theo giới hạn CPU của pod); `absa-scorer` giữ
+  `0.1.1-17b4730`. `images.env` ghi commit riêng cho từng image.
+- Pod `mining_skills`: giới hạn 2 CPU, 4 Gi RAM; `mining_absa`: 1 Gi RAM, không giới hạn CPU (không dùng torch).
+  `--changed-since` cho `mining_skills` đã có từ 24/11 (mốc = lần chạy thành công trước).
+
+**Còn mở:** đo RAM/thời gian image full trên dữ liệu thật; lỗi dòng `ALL` của `mart_salary_role_region` đếm trùng
+tin nhiều địa điểm (chờ nhóm);
 `dim_skill.label` hiện là cách viết gặp nhiều nhất – đổi sang danh mục kỹ năng chính thức khi WM gắn ESCO.

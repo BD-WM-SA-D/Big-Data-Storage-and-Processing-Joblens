@@ -16,7 +16,7 @@ có di chuyển, lưu, xử lý dữ liệu thật đúng và kịp không.
 | F3 | **Chất lượng chuẩn hóa trên dữ liệu thật** so với VietJobs | % có lương, địa điểm, cấp bậc, kinh nghiệm, ngày đăng (`report-real-ingest.sh` mục 4); GX `gx_silver` | GX 15/15; độ phủ ghi lại, chỗ thấp thì tìm nguyên nhân (ví dụ cách ghi lương riêng của trang) |
 | F4 | **Lịch sử thật:** các đợt crawl có ngày cho thấy tin đổi gì | `silver.job_postings_history`: % tin đổi, trường đổi (mục 5) | bất biến SCD2 đạt (dbt test); so tỉ lệ đổi thật với giả định 5%/lần crawl của `recrawl_sim` |
 | F5 | **Độ trễ khi nạp dạng luồng:** gửi từng đợt crawl theo thứ tự ngày khi `bronze_jobs` streaming (trigger 10 giây) đang chạy | thời gian từ lúc gửi một đợt tới khi bronze có đủ dòng (`ingest-crawl.sh --stream`) | trễ ≤ 2 trigger + thời gian commit (dự kiến < 60 s – `<cần đo>`) |
-| F6 | **Ghép mô hình đúng:** image WM chạy trong DAG cho cùng kết quả như WM chạy image đó ngoài cụm | `report-real-ingest.sh` mục 6 – số dòng kỹ năng, số nhóm tin trùng, số câu review | khớp kết quả WM chạy cùng image `17b4730` trên cùng file (WM gửi số đếm). Báo cáo WM đã bỏ phần dedup (23/11) nên không so với con số 17 nhóm cũ |
+| F6 | **Ghép mô hình đúng:** image WM chạy trong DAG cho cùng kết quả như WM chạy image đó ngoài cụm | `report-real-ingest.sh` mục 6 – số dòng kỹ năng theo nguồn, số tin có kỹ năng, số câu review | khớp kết quả WM chạy cùng image (`skill-extractor` `0a4b9c1`, `absa-scorer` `17b4730`) trên cùng file (WM gửi số đếm). WM bỏ dedup từ 28/11 (issue #5) nên không còn so nhóm tin trùng |
 | F7 | **Gold có số liệu thật:** mart nhu cầu kỹ năng, đánh giá công ty | mục 7 | các bảng có dòng; top kỹ năng hợp lý; test dbt đạt |
 
 ## 2. Dữ liệu nhận ngày 28/11 và kiểm tra trước khi nạp
@@ -53,7 +53,7 @@ trên đúng các file này, không nạp cụm) tìm ra trước ba điều –
 |---|---|---|
 | Thư mục `data/crawl/` của WM (jobs.jsonl theo đợt, reviews.jsonl, parse_errors.jsonl) | WM gửi qua kênh nội bộ | Không commit, không gửi ra dịch vụ ngoài; đã lọc dữ liệu cá nhân ở crawler |
 | Cụm chạy, `deploy/kafka` đã áp listener `local` (9094) | BD | `bash deploy/kafka/install.sh` (broker khởi động lại một lần) |
-| Image mô hình | BD build `stub`; WM gửi bản thật | `bash deploy/mining/install.sh stub` → thử đường đi; bản thật: `full` (skill-extractor `ml`, job-dedup + absa-scorer `light`) |
+| Image mô hình | BD build `stub`; WM gửi bản thật | `bash deploy/mining/install.sh stub` → thử đường đi; bản thật: `full` (skill-extractor `ml`, absa-scorer `light`); thiếu một image thật thì `STUB_MISSING=1` |
 | Mã producer | tự lấy | `scripts/ingest-crawl.sh` clone WM đúng `WM_REF` (`deploy/mining/images.env`) và `uv sync --group kafka` |
 
 ## 4. Cách chạy
@@ -67,7 +67,7 @@ trên đúng các file này, không nạp cụm) tìm ra trước ba điều –
 | 5 | T1 | `EXECUTORS=0 bash deploy/spark/submit.sh bronze_reviews` | log `đọc N message review hợp lệ` |
 | 6 | T1 | `EXECUTORS=0 DRIVER_MEMORY=2g bash deploy/spark/submit.sh silver_job_postings` rồi `… silver_job_history` | history: `… tin từng thay đổi`, không `Sai bất biến` |
 | 7 | T1 | `EXECUTORS=0 DRIVER_MEMORY=2g bash deploy/spark/submit.sh gx_silver` | 15/15 (F3) |
-| 8 | T1 | `bash deploy/mining/install.sh stub` (hoặc `full`) → Airflow Trigger `joblens_pipeline` | 3 task `mining_*` xanh, `dbt_build_gold` xanh |
+| 8 | T1 | `bash deploy/mining/install.sh stub` (hoặc `full`) → Airflow Trigger `joblens_pipeline`; đổi bản image thì Trigger với config `{"mining_full_refresh": true}` | 2 task `mining_*` xanh, `dbt_build_gold` xanh |
 | 9 | T1 | `bash scripts/report-real-ingest.sh` | bảng mục 1–7 → điền kết quả F1, F3, F4, F6, F7 |
 | 10 | T1 | gửi lại lần hai: `bash scripts/ingest-crawl.sh <data/crawl>`, chạy lại bước 5–6, `report-real-ingest.sh` | F2: silver/history không đổi |
 
@@ -85,7 +85,8 @@ Chế độ lô (bỏ `--stream`) gửi mọi file một lần – dùng khi ch�
   không mở cổng ra mạng. Giới hạn: chỉ một broker, chỉ máy đang port-forward gửi được.
 - **Đối soát bằng số đếm ở mọi tầng** (F1): cách kiểm "không mất dữ liệu" rẻ và thuyết phục nhất cho báo cáo.
 - **Chỉ đưa nguồn crawl vào mô hình** (`--sources topcv,itviec`): dữ liệu mô phỏng `synthetic` trùng tiêu đề + công ty
-  với tin VietJobs gốc, đưa vào thì job-dedup gộp sai (WM 0.1.1 có tham số này theo đề nghị của BD).
+  với tin VietJobs gốc, đưa vào thì lệch số đếm của gold và tốn thời gian mô hình (WM 0.1.1 có tham số này theo đề
+  nghị của BD).
 
 ## 6. Kết quả
 
@@ -101,7 +102,7 @@ BD `1fe3a9e`, WM `17b4730`, image mô hình **stub**, dữ liệu nhận 28/11 (
 | F3 | GX `<cần xác nhận>`. Độ phủ – topcv: lương 54,3 % + thỏa thuận 45,5 %, địa điểm 99,7 %, cấp bậc 96,6 %, kinh nghiệm 91,2 %, ngày đăng 100 %. itviec: lương 22,9 % (trang ẩn lương với người chưa đăng nhập; BD không đăng nhập vào trang nguồn), địa điểm 73,3 % (sau khi nhận "Quận/Huyện …"; phần còn lại là "Not Available"), cấp bậc 98,1 %, kinh nghiệm 94,6 %, ngày đăng 100 %. So VietJobs: lương 71,4 %, địa điểm 98,5 % | Đạt; lương ITviec thấp do nguồn |
 | F4 | itviec: 561 phiên bản / 536 tin, 24 tin "đổi" – **cả 24 là đổi giả** do id trùng (mục 2, phát hiện 1). `title` và `company_key` cùng đổi 25 lần, các trường khác đổi theo. topcv: 0 tin đổi vì các đợt crawl không có tin chung (phát hiện 2). Tỉ lệ đổi thật trên dữ liệu này là 0, chưa so được với giả định 5 %/lần của `recrawl_sim`. Bất biến SCD2 (dbt test trong DAG): `<cần xác nhận>` | Pipeline đạt; chưa có dữ liệu đổi thật |
 | F5 | Trễ tới khi bronze đủ dòng, gửi cách nhau 30 s, trigger 10 s: `itviec-jobs/2026-11-13` 561 tin – 26 s; `topcv/2026-10-12` 304 tin – 18 s; `topcv/2026-11-15` 27 tin – 16 s; `topcv/2026-11-18` 21 tin – 7 s | Đạt (< 60 s) |
-| F6 | Chạy với **stub**: job_skills 21.360 dòng / 874 tin; job_dedup 5 nhóm > 1 tin (10 tin), 2 nhóm khác trang; review_aspects 1.085 dòng / 144 review. Kết quả stub không so được với báo cáo WM. Chờ image bản thật | Chưa đo |
+| F6 | Chạy với **stub**: job_skills 21.360 dòng / 874 tin; job_dedup 5 nhóm > 1 tin (10 tin), 2 nhóm khác trang; review_aspects 1.085 dòng / 144 review. Kết quả stub không so được với báo cáo WM. Chờ image bản thật. Từ 29/11 DAG bỏ `mining_dedup` nên lần 2 không còn số dedup | Chưa đo |
 | F7 | mart_skill_demand_monthly 5.600 dòng, mart_company_aspect_sentiment 554 dòng, dim_company có review 144 (mỗi công ty một review trong dữ liệu nhận). Top kỹ năng hiện đến từ stub, chưa có ý nghĩa | Đạt (đường dữ liệu) |
 
 **Ghi chú khi đọc kết quả.** `is_active` = 0 với mọi tin crawl. `silver_job_postings` đánh dấu hết hạn khi

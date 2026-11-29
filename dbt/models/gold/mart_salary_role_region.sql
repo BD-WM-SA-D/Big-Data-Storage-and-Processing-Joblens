@@ -1,7 +1,7 @@
 -- gold.mart_salary_role_region – contract joblens/schemas/tables/gold/mart_salary_role_region.yaml 0.1.1
 -- Mặt bằng lương theo tháng × nhóm nghề × cấp bậc × tỉnh/thành, có dòng tổng 'ALL' cho từng chiều (UC003).
 -- Ghi chú:
--- * job_count đếm theo job_uid: silver.job_dedup (WM) chưa có – khi có thì đổi sang dup_group_id (ADR 0001 D5).
+-- * job_count đếm theo job_uid: WM bỏ dedup từ 28/11 (BD issue #5) nên không đổi sang dup_group_id nữa.
 -- * Tin nhiều địa điểm được tách thành nhiều dòng; dòng 'ALL' đếm distinct nên không đếm trùng.
 -- * Trung điểm lương: (min+max)/2; chỉ có một cận thì dùng cận đó. Phân vị null khi có lương < 5 tin.
 -- * Bỏ tin synthetic (fixtures). Tin VietJobs giữ lại – tháng của chúng là tháng nạp (docs/13).

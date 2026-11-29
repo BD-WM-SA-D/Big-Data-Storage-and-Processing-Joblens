@@ -306,7 +306,7 @@ Kafka không sửa được trên trình duyệt: Kafka UI để chế độ ch�
 | Loại trùng | Xử lý ở đâu |
 |---|---|
 | Cùng một tin nhận nhiều lần (replay, crawler thấy lại) | Bronze giữ mọi bản (lịch sử thô); silver `MERGE INTO` theo `job_uid = sha1(source:source_job_id)` → mỗi tin một dòng. Bằng chứng: Grafana *Dòng trong bronze* (~75K) lớn hơn *Tin trong silver* (~48K); GX kiểm `job_uid` không trùng mỗi lượt DAG |
-| Cùng một tin đăng ở hai trang / nội dung gần giống | Việc của repo Web Mining (ADR 0001 D5): image của họ ghi `silver.job_dedup`; repo này không tự tính. Gold đã ghi chỗ sẽ đổi sang kết quả đó |
+| Cùng một tin đăng ở hai trang / nội dung gần giống | Theo ADR 0001 D5 là việc của Web Mining, repo này không tự tính. WM bỏ dedup từ 28/11 (issue #5): gold đếm theo `job_uid`, một việc đăng ở hai trang tính hai lần – giới hạn đã nêu. Trong ngày, cùng việc trên hai trang ít (dữ liệu thật 28/11) |
 | Bảng/collection thử (`sandbox.*`, `web_notes`) | Không khử trùng: Iceberg và MongoDB-qua-Trino không ép khóa chính; tính duy nhất do `MERGE` của pipeline đảm bảo |
 
 ## 6. Airflow (🟥 T4)
