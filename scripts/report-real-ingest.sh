@@ -90,7 +90,7 @@ q "7. Gold đọc kết quả mô hình" "
 SELECT 'mart_skill_demand_monthly' AS bang, count(*) AS rows FROM iceberg.gold.mart_skill_demand_monthly
 UNION ALL SELECT 'dim_company (có review)', count_if(review_count > 0) FROM iceberg.gold.dim_company
 UNION ALL SELECT 'mart_company_aspect_sentiment', count(*) FROM iceberg.gold.mart_company_aspect_sentiment"
-q "7b. 10 kỹ năng được yêu cầu nhiều nhất, tháng gần nhất (đếm theo nhóm tin trùng)" "
+q "7b. 10 kỹ năng được yêu cầu nhiều nhất, tháng gần nhất (đếm theo job_uid)" "
 SELECT month, skill_label, job_count, round(100 * share, 1) AS pct_jobs, round(mom_change, 1) AS mom_pp
 FROM iceberg.gold.mart_skill_demand_monthly
 WHERE category_source = 'ALL' AND month = (SELECT max(month) FROM iceberg.gold.mart_skill_demand_monthly)

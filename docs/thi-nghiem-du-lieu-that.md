@@ -16,8 +16,8 @@ có di chuyển, lưu, xử lý dữ liệu thật đúng và kịp không.
 | F3 | **Chất lượng chuẩn hóa trên dữ liệu thật** so với VietJobs | % có lương, địa điểm, cấp bậc, kinh nghiệm, ngày đăng (`report-real-ingest.sh` mục 4); GX `gx_silver` | GX 15/15; độ phủ ghi lại, chỗ thấp thì tìm nguyên nhân (ví dụ cách ghi lương riêng của trang) |
 | F4 | **Lịch sử thật:** các đợt crawl có ngày cho thấy tin đổi gì | `silver.job_postings_history`: % tin đổi, trường đổi (mục 5) | bất biến SCD2 đạt (dbt test); so tỉ lệ đổi thật với giả định 5%/lần crawl của `recrawl_sim` |
 | F5 | **Độ trễ khi nạp dạng luồng:** gửi từng đợt crawl theo thứ tự ngày khi `bronze_jobs` streaming (trigger 10 giây) đang chạy | thời gian từ lúc gửi một đợt tới khi bronze có đủ dòng (`ingest-crawl.sh --stream`) | trễ ≤ 2 trigger + thời gian commit (dự kiến < 60 s – `<cần đo>`) |
-| F6 | **Ghép mô hình đúng:** image WM chạy trong DAG cho cùng kết quả như WM chạy image đó ngoài cụm | `report-real-ingest.sh` mục 6 – số dòng kỹ năng theo nguồn, số tin có kỹ năng, số câu review | khớp kết quả WM chạy cùng image (`skill-extractor` `0a4b9c1`, `absa-scorer` `17b4730`) trên cùng file (WM gửi số đếm). WM bỏ dedup từ 28/11 (issue #5) nên không còn so nhóm tin trùng |
-| F7 | **Gold có số liệu thật:** mart nhu cầu kỹ năng, đánh giá công ty | mục 7 | các bảng có dòng; top kỹ năng hợp lý; test dbt đạt |
+| F6 | **Ghép mô hình đúng:** image WM chạy trong DAG cho cùng kết quả như WM chạy image đó ngoài cụm | `report-real-ingest.sh` mục 6 – số dòng kỹ năng, đãi ngộ theo nguồn, số tin có kết quả, số câu review, số dòng trùng khóa | khớp kết quả WM chạy cùng image (`skill-extractor` `0a4b9c1`, `benefit-extractor` `3e95109`, `absa-scorer` `3d0326c`) trên cùng file (WM gửi số đếm). WM bỏ dedup từ 28/11 (issue #5) nên không còn so nhóm tin trùng |
+| F7 | **Gold có số liệu thật:** mart nhu cầu kỹ năng, đánh giá công ty | mục 7, 7b | các bảng có dòng; top kỹ năng hợp lý; test dbt đạt |
 
 ## 2. Dữ liệu nhận ngày 28/11 và kiểm tra trước khi nạp
 
@@ -99,8 +99,8 @@ BD `1fe3a9e`, WM `17b4730`, image mô hình **stub**, dữ liệu nhận 28/11 (
 |---|---|---|
 | F1 | Kafka ↔ bronze khớp từng message: topcv 352, itviec 561, review 144. Có 0 dòng cách ly, 0 message `dlq.parse_errors.v1`. Topic `jobs.raw.topcv.v1` có thêm 6 message `synthetic` từ smoke test 17/10, vẫn có trong bronze. Tính cả 6 message này thì 358 = 352 + 6 | Đạt |
 | F2 | Gửi lại toàn bộ file: bronze tăng đúng số message (itviec 561 → 1.122, topcv 352 → 704, review 144 → 288), Kafka cũng vậy (710 = 704 + 6). Silver, lịch sử, bảng WM và gold có số đếm **giống hệt** lần đầu. Silver chạy lại lúc 22:58–22:59, giữa hai lần đối soát. F2 cho bảng WM cần thêm một lượt DAG sau lần gửi lại – chưa xác nhận | Đạt (silver, lịch sử) |
-| F3 | GX `<cần xác nhận>`. Độ phủ – topcv: lương 54,3 % + thỏa thuận 45,5 %, địa điểm 99,7 %, cấp bậc 96,6 %, kinh nghiệm 91,2 %, ngày đăng 100 %. itviec: lương 22,9 % (trang ẩn lương với người chưa đăng nhập; BD không đăng nhập vào trang nguồn), địa điểm 73,3 % (sau khi nhận "Quận/Huyện …"; phần còn lại là "Not Available"), cấp bậc 98,1 %, kinh nghiệm 94,6 %, ngày đăng 100 %. So VietJobs: lương 71,4 %, địa điểm 98,5 % | Đạt; lương ITviec thấp do nguồn |
-| F4 | itviec: 561 phiên bản / 536 tin, 24 tin "đổi" – **cả 24 là đổi giả** do id trùng (mục 2, phát hiện 1). `title` và `company_key` cùng đổi 25 lần, các trường khác đổi theo. topcv: 0 tin đổi vì các đợt crawl không có tin chung (phát hiện 2). Tỉ lệ đổi thật trên dữ liệu này là 0, chưa so được với giả định 5 %/lần của `recrawl_sim`. Bất biến SCD2 (dbt test trong DAG): `<cần xác nhận>` | Pipeline đạt; chưa có dữ liệu đổi thật |
+| F3 | GX: task `gx_validate_silver` xanh (lượt DAG 29/11 trên cùng silver). Độ phủ – topcv: lương 54,3 % + thỏa thuận 45,5 %, địa điểm 99,7 %, cấp bậc 96,6 %, kinh nghiệm 91,2 %, ngày đăng 100 %. itviec: lương 22,9 % (trang ẩn lương với người chưa đăng nhập; BD không đăng nhập vào trang nguồn), địa điểm 73,3 % (sau khi nhận "Quận/Huyện …"; phần còn lại là "Not Available"), cấp bậc 98,1 %, kinh nghiệm 94,6 %, ngày đăng 100 %. So VietJobs: lương 71,4 %, địa điểm 98,5 % | Đạt; lương ITviec thấp do nguồn |
+| F4 | itviec: 561 phiên bản / 536 tin, 24 tin "đổi" – **cả 24 là đổi giả** do id trùng (mục 2, phát hiện 1). `title` và `company_key` cùng đổi 25 lần, các trường khác đổi theo. topcv: 0 tin đổi vì các đợt crawl không có tin chung (phát hiện 2). Tỉ lệ đổi thật trên dữ liệu này là 0, chưa so được với giả định 5 %/lần của `recrawl_sim`. Bất biến SCD2: test dbt đạt (lượt DAG 29/11, `dbt_build_gold` xanh) | Pipeline đạt; chưa có dữ liệu đổi thật |
 | F5 | Trễ tới khi bronze đủ dòng, gửi cách nhau 30 s, trigger 10 s: `itviec-jobs/2026-11-13` 561 tin – 26 s; `topcv/2026-10-12` 304 tin – 18 s; `topcv/2026-11-15` 27 tin – 16 s; `topcv/2026-11-18` 21 tin – 7 s | Đạt (< 60 s) |
 | F6 | Chạy với **stub**: job_skills 21.360 dòng / 874 tin; job_dedup 5 nhóm > 1 tin (10 tin), 2 nhóm khác trang; review_aspects 1.085 dòng / 144 review. Kết quả stub không so được với báo cáo WM. Chờ image bản thật. Từ 29/11 DAG bỏ `mining_dedup` nên lần 2 không còn số dedup | Chưa đo |
 | F7 | mart_skill_demand_monthly 5.600 dòng, mart_company_aspect_sentiment 554 dòng, dim_company có review 144 (mỗi công ty một review trong dữ liệu nhận). Top kỹ năng hiện đến từ stub, chưa có ý nghĩa | Đạt (đường dữ liệu) |
@@ -110,9 +110,31 @@ BD `1fe3a9e`, WM `17b4730`, image mô hình **stub**, dữ liệu nhận 28/11 (
 dữ liệu cũ, không phải lỗi. Nếu cần phát lại dữ liệu cũ thì mốc nên là `crawl_ts` lớn nhất của nguồn – để lại làm
 việc sau.
 
-### Lần 2 – image bản thật
+### Lần 2 – 2026-11-29, image bản thật
 
-`<cần đo>` – khi có image WM bản thật: `install.sh full` → DAG → `report-real-ingest.sh`, điền F6, F7.
+Cùng dữ liệu và bronze của lần 1 (bronze đã có hai bản mỗi message sau F2). Image WM bản thật: `skill-extractor`
+`0.2.1-0a4b9c1`, `benefit-extractor` `0.1.0-3e95109`, `absa-scorer` `0.1.2-3d0326c`; DAG bỏ `mining_dedup`, gold
+đếm theo `job_uid`. Hai lượt DAG:
+
+1. Lượt 1 (17:23, `mining_full_refresh`, `absa-scorer` còn bản stub 0.1.1): `mining_skills` chạy lại toàn bộ tin,
+   `dbt_build_gold` **đỏ** – `silver.review_aspects` có 1.085 dòng trùng khóa. Bronze review là log, sau F2 mỗi review
+   có hai message, absa 0.1.1 chấm cả hai. Test `unique_combination` chặn lại nên gold không đếm review hai lần.
+   WM sửa ở 0.1.2 (chỉ chấm bản crawl mới nhất của mỗi review).
+2. Lượt 2 (22:07): đủ 11 task xanh, kể cả `mining_benefits` mới và `dbt_build_gold`.
+
+| # | Kết quả | Đạt? |
+|---|---|---|
+| F2 (bảng WM) | absa 0.1.2 đọc 288 message (144 review × 2) → 144 review → 1.085 dòng, **0 dòng trùng khóa**: gửi lại không sinh trùng cả ở bảng WM | Đạt |
+| F6 | `job_skills`: topcv 10.110 dòng / 352 tin (28,7 dòng/tin), itviec 33.287 / 536 (62,1), **mọi tin crawl có kỹ năng**. `job_benefits`: 888 tin → 7.550 dòng, 882 tin có ít nhất một nhóm (topcv 3.067 / 351, itviec 4.483 / 531). `review_aspects`: 1.085 dòng / 144 review – **khớp** số WM chạy cùng image ngoài cụm (log WM: `288 message, 144 review → 1085 dòng`). Kỹ năng và đãi ngộ chưa có số WM chạy cùng file để so – `<cần WM gửi>` | Đạt (absa); kỹ năng, đãi ngộ chờ số WM |
+| F7 | `mart_skill_demand_monthly` 25.785 dòng, `mart_company_aspect_sentiment` 554, `dim_company` có review 144. Top kỹ năng tháng 11 (đếm theo `job_uid`): AI 43,1 %, Python 34,5 %, English 33,3 %, SQL 24,7 %, CI/CD 23,6 %, AWS 23,0 % số tin | Đạt |
+| Tài nguyên | Pod `mining_skills` dùng 2,0 CPU (giới hạn 2), khoảng 1,3 GiB RAM (giới hạn 4 Gi); WSL 11 GiB, còn trống khoảng 3,3 GiB lúc chạy. Thời gian `mining_skills` chạy lại toàn bộ 888 tin: `<cần đo>` (ước theo giờ bắt đầu các task khoảng 37 phút). `mining_benefits`: image khoảng 5 s, cả task khoảng 16 s; `mining_absa` khoảng 27 s | Ghi lại |
+
+**Ghi chú.** Kỹ năng ITviec 62 dòng/tin cao gấp đôi TopCV: mỗi dòng `job_skills` là một lần nhắc (có vị trí trong văn
+bản), không phải một kỹ năng khác nhau, và tin ITviec dài hơn. Gold đếm số tin có kỹ năng nên không bị ảnh hưởng.
+Số kỹ năng khác nhau mỗi tin `<cần đo>` – hỏi WM nếu cần.
+
+**mining-service** `0.2.0-3e95109` (ADR 0002) chạy cùng lần này: Deployment trong namespace `serving`,
+`/v1/recommend` với `preferred_benefits` trả tin kèm `matched_benefits` và câu bằng chứng.
 
 ## 7. Rủi ro đã biết
 
