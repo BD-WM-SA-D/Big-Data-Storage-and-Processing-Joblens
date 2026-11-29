@@ -71,7 +71,15 @@ SELECT 'job_skills: ' || p.source AS bang, count(*) AS rows, count(DISTINCT s.jo
 FROM iceberg.silver.job_skills s JOIN iceberg.silver.job_postings p ON p.job_uid = s.job_uid WHERE p.source IN $CRAWL
 GROUP BY p.source
 UNION ALL
+SELECT 'job_benefits: ' || p.source, count(*), count(DISTINCT b.job_uid),
+       round(1e0 * count(*) / nullif(count(DISTINCT b.job_uid), 0), 2), array_join(array_agg(DISTINCT b.extractor_version), ', ')
+FROM iceberg.silver.job_benefits b JOIN iceberg.silver.job_postings p ON p.job_uid = b.job_uid WHERE p.source IN $CRAWL
+GROUP BY p.source
+UNION ALL
 SELECT 'review_aspects', count(*), count(DISTINCT review_uid), NULL, array_join(array_agg(DISTINCT model_version), ', ')
+FROM iceberg.silver.review_aspects
+UNION ALL
+SELECT 'review_aspects: dòng trùng khóa', count(*) - count(DISTINCT (review_uid, sentence_index, aspect)), NULL, NULL, NULL
 FROM iceberg.silver.review_aspects"
 q "6b. Tin crawl chưa có dòng kỹ năng nào (mô hình bỏ sót hoặc tin không nêu kỹ năng)" "
 SELECT p.source, count(*) AS jobs_without_skills FROM iceberg.silver.job_postings p

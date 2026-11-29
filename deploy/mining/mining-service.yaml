@@ -1,0 +1,63 @@
+# mining-service của Web Mining (ADR 0002, ADR 0001 D4a): API trực tuyến cho app – POST /v1/skills:extract,
+# POST /v1/recommend (hợp đồng joblens schemas/api/mining.v1.yaml), GET /health. Repo này chỉ triển khai image của
+# WM, không chứa code dịch vụ. Áp bằng deploy/mining/install.sh – script thay IMAGE_TAG bằng tag trong images.env.
+# App trong cụm gọi: http://mining-service.serving.svc.cluster.local:8091 (biến JOBLENS_MINING_URL).
+# Image chạy --no-access-log (không ghi nội dung người dùng gửi). Image bản thật chứa câu trích từ tin crawl:
+# chỉ nạp thẳng vào k3d, không đẩy lên registry công khai.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mining-service
+  namespace: serving
+  labels: &labels
+    app.kubernetes.io/name: mining-service
+    app.kubernetes.io/part-of: joblens
+    joblens/owner: web-mining
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mining-service
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534  # nobody, như USER trong Dockerfile của WM
+      containers:
+        - name: mining-service
+          image: joblens/mining-service:IMAGE_TAG
+          imagePullPolicy: IfNotPresent  # nạp thẳng vào k3d, không có registry
+          ports:
+            - name: http
+              containerPort: 8091
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 768Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mining-service
+  namespace: serving
+  labels:
+    app.kubernetes.io/name: mining-service
+    app.kubernetes.io/part-of: joblens
+spec:
+  selector:
+    app.kubernetes.io/name: mining-service
+  ports:
+    - name: http
+      port: 8091
+      targetPort: http

@@ -1,7 +1,7 @@
 """Bảng silver mà image của Web Mining ghi vào – Big Data tạo bảng, image chỉ ghi (ADR 0001 D3, issue #2).
 
 Ranh giới: repo này KHÔNG ghi dòng nào vào các bảng dưới đây (quy tắc 2) – chỉ tạo bảng rỗng đúng contract để
-image skill-extractor / job-dedup / absa-scorer ghi bằng pyiceberg, và để dbt có nguồn đọc ngay cả khi chưa chạy image.
+image skill-extractor / benefit-extractor / absa-scorer ghi bằng pyiceberg, và để dbt có nguồn đọc ngay cả khi chưa chạy image.
 Cột, kiểu, partition theo contract ở joblens/schemas/tables/silver/ (tests/test_mining_tables.py so khớp).
 
 Gọi từ bronze_reviews.py (mỗi lượt DAG); chạy riêng:  bash deploy/spark/submit.sh mining_tables
@@ -28,6 +28,14 @@ TABLES: dict[str, tuple[str, str, str]] = {
         "bucket(16, job_uid)",
         "Kỹ năng trích từ tin – image skill-extractor (WM) ghi; contract joblens silver.job_skills 0.1.1",
     ),
+    "silver.job_benefits": (
+        """job_uid STRING NOT NULL, benefit_group STRING NOT NULL, field STRING NOT NULL, sentence_index INT NOT NULL,
+    sentence_text STRING NOT NULL, confidence DOUBLE NOT NULL, extractor_version STRING NOT NULL,
+    run_id STRING NOT NULL""",
+        "bucket(16, job_uid)",
+        "Nhóm đãi ngộ từng câu của tin – image benefit-extractor (WM) ghi; contract joblens silver.job_benefits 0.1.0",
+    ),
+    # WM bỏ dedup từ 28/11 (issue #5), không còn ai ghi; vẫn tạo vì contract còn ở joblens (chờ PTTKHT xác nhận)
     "silver.job_dedup": (
         """job_uid STRING NOT NULL, dup_group_id STRING NOT NULL, score DOUBLE, dedup_version STRING NOT NULL,
     run_id STRING NOT NULL""",

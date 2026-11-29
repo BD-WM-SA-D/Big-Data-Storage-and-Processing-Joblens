@@ -3,8 +3,8 @@
 
 ```
 silver_job_postings → silver_job_history → bronze_reviews → gx_validate_silver ─┬→ mining_enabled → mining_skills
-                                                                                │    → mining_absa → dbt_build_gold
-                                                                                │      (none_failed)
+                                                                                │    → mining_benefits → mining_absa
+                                                                                │    → dbt_build_gold (none_failed)
                                                                                 └→ spark_analytics → iceberg_maintenance
 ```
 
@@ -14,8 +14,9 @@ silver_job_postings → silver_job_history → bronze_reviews → gx_validate_si
   crawl trong bronze, rồi một lệnh `MERGE INTO` vào `silver.job_postings_history` (chỉ ghi dòng thay đổi).
 - **bronze_reviews** – Spark đọc review thô `reviews.raw.*.v1` → `bronze.reviews_raw` (MERGE chỉ thêm, không trùng);
   tạo sẵn các bảng silver mà image Web Mining ghi (rỗng nếu chưa chạy image).
-- **mining_enabled → mining_skills → mining_absa** – image mô hình của Web Mining (ADR 0001 D3):
-  `skill-extractor` → `silver.job_skills`, `absa-scorer` → `silver.review_aspects`. WM bỏ `job-dedup` từ 28/11
+- **mining_enabled → mining_skills → mining_benefits → mining_absa** – image mô hình của Web Mining (ADR 0001 D3):
+  `skill-extractor` → `silver.job_skills`, `benefit-extractor` → `silver.job_benefits` (nhóm đãi ngộ từng câu
+  quyền lợi), `absa-scorer` → `silver.review_aspects`. WM bỏ `job-dedup` từ 28/11
   (issue #5): DAG không chạy task này nữa, gold đếm theo `job_uid`.
   Variable `joblens_mining_mode` = `off` (mặc định) thì bỏ qua các task này, gold vẫn chạy; `stub`/`full` do
   `deploy/mining/install.sh` đặt. Repo này chỉ lên lịch và cấp cấu hình, không ghi các bảng đó.
@@ -194,6 +195,14 @@ with DAG(
         "mining_skills", "skill_extractor", "silver.job_postings", "silver.job_skills",
         extra_args=["--changed-since", CHANGED_SINCE], memory="4Gi", cpu="2",
     )  # fmt: skip
+    # benefit-extractor: luật từ khóa, không torch, vài giây cho vài trăm tin → 1 Gi, không giới hạn CPU riêng.
+    # KHÔNG truyền --changed-since: bản 0.1.0 chưa nhận tham số này, xử lý lại toàn bộ tin mỗi lần.
+    benefits = mining_task(
+        "mining_benefits",
+        "benefit_extractor",
+        "silver.job_postings",
+        "silver.job_benefits",
+    )
     # absa: KHÔNG truyền --changed-since – mốc của job này là crawl_ts (thời điểm crawl), mà review crawl từ trước
     # rồi mới gửi vào Kafka (replay) có crawl_ts cũ hơn lần chạy trước nên sẽ bị bỏ sót. Review ít (vài trăm) nên
     # xử lý lại toàn bộ mỗi lần; đề nghị WM đổi mốc sang ingest_ts (cột của bronze) – issue #2.
@@ -227,5 +236,5 @@ with DAG(
 
     # tuần tự để vừa máy 8 GB: không chạy hai job Spark cùng lúc (dbt và image stub nhẹ, chạy song song với Spark)
     silver >> history >> reviews >> quality >> [mining_gate, analytics]
-    mining_gate >> skills >> absa >> gold
+    mining_gate >> skills >> benefits >> absa >> gold
     analytics >> maintenance

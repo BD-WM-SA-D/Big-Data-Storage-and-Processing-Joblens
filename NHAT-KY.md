@@ -2,6 +2,13 @@
 
 Chỉ ghi sự kiện đáng nhớ: đổi hợp đồng hoặc file cấu hình chung, ghép hệ thống, chốt số liệu, quyết định quan trọng. Việc thường ngày đã có lịch sử git. Mục mới đặt trên cùng, vài dòng là đủ – xem [repo-routing](https://github.com/BD-WM-SA-D/joblens/blob/main/docs/repo-routing.md), mục Nhật ký.
 
+## 2026-11-29 (tối) · LTD6205 · không qua PR
+
+- **Sửa:** DAG thêm `mining_benefits` (`benefit-extractor` → `silver.job_benefits`); `mining_tables.py` tạo `silver.job_benefits`; `images.env` + `install.sh`: `absa-scorer` 0.1.2-3d0326c, `benefit-extractor` 0.1.0-3e95109, `mining-service` 0.2.0-3e95109; `deploy/mining/mining-service.yaml` (Deployment + Service, namespace `serving`); `report-real-ingest.sh` mục 6 thêm đãi ngộ và số dòng trùng của review_aspects.
+- **Lý do:** WM gửi image mới 29/11 (PR #6, #7): sửa dòng trùng của absa, bài đãi ngộ, dịch vụ gợi ý trực tuyến (ADR 0002).
+- **Ảnh hưởng repo khác:** cần merge joblens PR #2 (contract `silver.job_benefits`); PTTKHT đặt `JOBLENS_MINING_URL=http://mining-service.serving.svc.cluster.local:8091`. Đã nhắn nhóm: <chưa>.
+- **AI:** Claude Code – sửa DAG, script cài image, manifest, test, docs; <người kiểm tra> đã kiểm tra
+
 ## 2026-11-29 · LTD6205 · không qua PR
 
 - **Sửa:** `airflow/dags/joblens_pipeline.py` (bỏ `mining_dedup`, `mining_skills` giới hạn 2 CPU), `deploy/mining/images.env` + `install.sh` (commit riêng từng image: skill-extractor `0a4b9c1`, absa-scorer `17b4730`; `STUB_MISSING=1`), `deploy/airflow/install.sh`, dbt gold `mart_skill_demand_monthly`, `dim_company` (đếm theo `job_uid`), `sources.yml`, `scripts/report-real-ingest.sh` (mục 6 theo nguồn, 6b), test, docs.

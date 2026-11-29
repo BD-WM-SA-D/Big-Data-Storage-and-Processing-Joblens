@@ -119,6 +119,7 @@ def test_dag_parses_with_airflow():
     chain = [
         "mining_enabled",
         "mining_skills",
+        "mining_benefits",
         "mining_absa",
         "dbt_build_gold",
     ]
@@ -146,7 +147,11 @@ def test_mining_tasks_follow_d3_contract():
         r'mining_task\(\s*"(\w+)",\s*"(\w+)",\s*"([\w.]+)",\s*"([\w.]+)"', src
     )
     # WM bỏ job-dedup từ 28/11 (issue #5): DAG không ghi/không gọi silver.job_dedup nữa
-    assert {c[3] for c in calls} == {"silver.job_skills", "silver.review_aspects"}
+    assert {c[3] for c in calls} == {
+        "silver.job_skills",
+        "silver.job_benefits",
+        "silver.review_aspects",
+    }
     assert "job_dedup" not in src
     assert (
         "mining_absa",
@@ -185,6 +190,8 @@ def test_mining_tasks_filter_sources_and_only_skills_is_incremental():
         and 'cpu="2"' in calls["mining_skills"]
     )
     assert "--changed-since" not in calls["mining_absa"]
+    # benefit-extractor 0.1.0 chưa nhận --changed-since (HUONG-DAN của WM 29/11)
+    assert "--changed-since" not in calls["mining_benefits"]
     assert "prev_start_date_success" in src
     # đổi bản image (stub → thật) thì trigger với mining_full_refresh để mô hình chạy lại trên mọi tin
     assert "'' if params.mining_full_refresh" in src

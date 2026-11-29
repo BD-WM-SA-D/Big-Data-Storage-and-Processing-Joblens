@@ -46,7 +46,7 @@ flowchart LR
   B -- "tính lại lịch sử tin bị ảnh hưởng<br/>silver_job_history (MERGE I/U/D)" --> H
   SIM[recrawl_sim<br/>crawl lại mô phỏng] -. "synthetic" .-> B
   KR[(topic reviews.raw.*.v1)] -- "bronze_reviews<br/>(MERGE chỉ thêm)" --> BR[(bronze.reviews_raw)]
-  WM[[image Web Mining<br/>skill-extractor · absa-scorer<br/>pod do Airflow chạy]]
+  WM[[image Web Mining<br/>skill-extractor · benefit-extractor · absa-scorer<br/>pod do Airflow chạy]]
   S & BR --> WM
   WM -- "pyiceberg (WM ghi)" --> SW[(silver.job_skills<br/>review_aspects)]
   SW -- "dbt" --> GW[(gold.dim_skill · mart_skill_demand_monthly<br/>dim_company · mart_company_aspect_sentiment)]

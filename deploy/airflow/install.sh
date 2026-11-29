@@ -69,6 +69,8 @@ env:
     value: "${MINING_MODE}"
   - name: AIRFLOW_VAR_JOBLENS_SKILL_EXTRACTOR_IMAGE
     value: "$(mining skill_extractor)"
+  - name: AIRFLOW_VAR_JOBLENS_BENEFIT_EXTRACTOR_IMAGE
+    value: "$(mining benefit_extractor)"
   - name: AIRFLOW_VAR_JOBLENS_ABSA_SCORER_IMAGE
     value: "$(mining absa_scorer)"
 EOF

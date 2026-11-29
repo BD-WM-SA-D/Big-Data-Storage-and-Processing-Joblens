@@ -159,6 +159,20 @@ PASS=53, ERROR=0 (4 bảng gold mới dựng được, bảng đọc kết quả
 - Pod `mining_skills`: giới hạn 2 CPU, 4 Gi RAM; `mining_absa`: 1 Gi RAM, không giới hạn CPU (không dùng torch).
   `--changed-since` cho `mining_skills` đã có từ 24/11 (mốc = lần chạy thành công trước).
 
-**Còn mở:** đo RAM/thời gian image full trên dữ liệu thật; lỗi dòng `ALL` của `mart_salary_role_region` đếm trùng
-tin nhiều địa điểm (chờ nhóm);
+**2026-11-29 (tối) – lỗi dòng trùng của absa, image đãi ngộ, mining-service (WM PR #6, #7):**
+
+- DAG chạy dữ liệu thật với `skill-extractor` bản thật: `dbt_build_gold` đỏ vì `silver.review_aspects` có 1.085
+  dòng trùng khóa. `bronze.reviews_raw` là log (thí nghiệm F2 gửi lại mỗi review hai lần), `absa-scorer` 0.1.1 chấm
+  mọi message. Test dbt `unique_combination` chặn trước khi gold đếm review hai lần. WM sửa ở `absa-scorer`
+  `0.1.2-3d0326c`: mỗi review chỉ chấm bản crawl mới nhất (`crawl_ts`, rồi `ingest_ts`, `kafka_offset`).
+- Đo trong cụm: pod `mining_skills` dùng 2,0 CPU (đúng giới hạn), khoảng 1,3 GiB RAM; WSL còn trống khoảng 3,3 GiB.
+- Task mới `mining_benefits` (`benefit-extractor` `0.1.0-3e95109`, luật từ khóa, 1 Gi) → `silver.job_benefits`,
+  chưa nhận `--changed-since`. Bảng tạo theo contract ở joblens PR #2 (chưa merge – test so contract tự bỏ qua tới
+  khi merge).
+- `mining-service` `0.2.0-3e95109` triển khai bằng `deploy/mining/mining-service.yaml` (namespace `serving`, cổng
+  8091, chỉ mục 888 tin nằm sẵn trong image). URL cho app: `http://mining-service.serving.svc.cluster.local:8091`.
+  Dựng lại chỉ mục sau mỗi lần DAG (ADR 0002 mục 2) chưa làm.
+
+**Còn mở:** dựng lại chỉ mục mining-service sau DAG; mart gold đãi ngộ (chờ contract); đo thời gian image full;
+lỗi dòng `ALL` của `mart_salary_role_region` đếm trùng tin nhiều địa điểm (chờ nhóm);
 `dim_skill.label` hiện là cách viết gặp nhiều nhất – đổi sang danh mục kỹ năng chính thức khi WM gắn ESCO.
