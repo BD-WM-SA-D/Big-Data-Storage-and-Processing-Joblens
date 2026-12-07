@@ -52,7 +52,7 @@ SELECT source, count(*) AS jobs, count_if(is_active) AS active,
        round(100e0 * count_if(level_code IS NOT NULL) / count(*), 1) AS pct_level,
        round(100e0 * count_if(experience_min_years IS NOT NULL) / count(*), 1) AS pct_experience,
        round(100e0 * count_if(posted_date IS NOT NULL) / count(*), 1) AS pct_posted_date
-FROM iceberg.silver.job_postings WHERE source IN ('topcv', 'itviec', 'vietjobs') GROUP BY 1 ORDER BY 1"
+FROM iceberg.silver.job_postings WHERE source IN ('topcv', 'itviec', 'vietjobs', 'tinix') GROUP BY 1 ORDER BY 1"
 
 q "5. Lịch sử tin (SCD loại 2) từ các đợt crawl thật" "
 SELECT source, count(*) AS versions, count(DISTINCT job_uid) AS jobs,

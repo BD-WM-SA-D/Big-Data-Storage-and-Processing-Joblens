@@ -173,6 +173,15 @@ PASS=53, ERROR=0 (4 bảng gold mới dựng được, bảng đọc kết quả
   8091, chỉ mục 888 tin nằm sẵn trong image). URL cho app: `http://mining-service.serving.svc.cluster.local:8091`.
   Dựng lại chỉ mục sau mỗi lần DAG (ADR 0002 mục 2) chưa làm.
 
+**2026-12-07 – WM lấy Tinix làm dữ liệu chính, gỡ crawler và image batch (WM PR #9):**
+
+- Nền tảng nạp Tinix theo hai đường (lô 2022–2025, luồng Kafka 2026) – [`adr/0002-tinix-du-lieu-chinh.md`](adr/0002-tinix-du-lieu-chinh.md),
+  thí nghiệm G: [`thi-nghiem-tinix.md`](thi-nghiem-tinix.md).
+- Task `mining_skills`, `mining_benefits`, `mining_absa`, `bronze_reviews` rời DAG; Spark job `enrich_jobs` chạy từ
+  điển kỹ năng và luật đãi ngộ của WM (ghim `WM_LIB_REF`) → `silver.job_skills`, `silver.job_benefits`. Contract đổi
+  bên ghi sang BD: PR `joblens` `feat/nguon-tinix` – cần WM, PTTKHT đồng ý.
+- `deploy/mining/install.sh` chỉ còn triển khai `mining-service`; chờ WM gửi image chỉ mục Tinix 2026.
+
 **Còn mở:** dựng lại chỉ mục mining-service sau DAG; mart gold đãi ngộ (chờ contract); đo thời gian image full;
 lỗi dòng `ALL` của `mart_salary_role_region` đếm trùng tin nhiều địa điểm (chờ nhóm);
 `dim_skill.label` hiện là cách viết gặp nhiều nhất – đổi sang danh mục kỹ năng chính thức khi WM gắn ESCO.

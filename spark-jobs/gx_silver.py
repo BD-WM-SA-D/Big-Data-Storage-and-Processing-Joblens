@@ -34,7 +34,7 @@ from pyspark.sql import functions as F  # noqa: E402
 
 import normalize as N  # noqa: E402
 
-SOURCES = ["topcv", "itviec", "vietjobs", "synthetic"]
+SOURCES = ["topcv", "itviec", "vietjobs", "tinix", "synthetic"]
 THRESHOLDS = {"has_location": 0.90, "has_salary": 0.50}
 RESULT_PREFIX = "s3://joblens/quality/gx/silver_job_postings"
 

@@ -233,11 +233,12 @@ def replay_to_kafka(
     event_time: bool = True,
     late_every: int = 0,
     late_seconds: int = 1200,
+    topic: str = REPLAY_TOPIC,
     now_iso=lambda: datetime.now(timezone.utc)
     .isoformat(timespec="milliseconds")
     .replace("+00:00", "Z"),
 ) -> int:
-    """Gửi message vào REPLAY_TOPIC theo đợt `batch` tin, giữ tốc độ ~`rate` tin/giây. Trả số tin đã gửi.
+    """Gửi message vào `topic` (mặc định REPLAY_TOPIC của VietJobs; ingest_tinix.py dùng jobs.raw.tinix.v1) theo đợt `batch` tin, giữ tốc độ ~`rate` tin/giây. Trả số tin đã gửi.
 
     key = source_job_id → cùng một tin luôn vào cùng partition (thứ tự theo tin). acks=all + idempotence:
     gửi lại khi lỗi mạng không sinh bản trùng trong Kafka. event_time=True: crawl_ts = lúc gửi (độ chính xác ms),
@@ -276,7 +277,7 @@ def replay_to_kafka(
                     ts = _shift_iso(ts, -late_seconds)
                 m = {**m, "crawl_ts": ts}
             producer.produce(
-                REPLAY_TOPIC,
+                topic,
                 key=m["source_job_id"].encode(),
                 value=json.dumps(m, ensure_ascii=False).encode(),
                 on_delivery=on_delivery,
@@ -286,7 +287,7 @@ def replay_to_kafka(
         if failed:
             raise RuntimeError(f"Kafka từ chối {len(failed)} tin, ví dụ: {failed[0]}")
         sent += len(chunk)
-        log.info("replay: đã gửi %s/%s tin vào %s", sent, len(msgs), REPLAY_TOPIC)
+        log.info("replay: đã gửi %s/%s tin vào %s", sent, len(msgs), topic)
         wait = len(chunk) / rate - (time.monotonic() - t0)
         if wait > 0 and sent < len(msgs):
             sleep(wait)

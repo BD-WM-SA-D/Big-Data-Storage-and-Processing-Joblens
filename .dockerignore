@@ -2,3 +2,5 @@
 *
 !spark-jobs/*.py
 !dbt/seeds/locations_2025.csv
+# thư viện Web Mining ghim commit (deploy/lib.sh vendor_wm_lib) – cho spark-jobs/enrich_jobs.py
+!build/wm-lib/**

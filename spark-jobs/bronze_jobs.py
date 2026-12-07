@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS {TABLE} (
     kafka_partition INT       NOT NULL COMMENT 'Partition',
     kafka_offset    BIGINT    NOT NULL COMMENT 'Offset',
     ingest_ts       TIMESTAMP NOT NULL COMMENT 'Thời điểm ghi vào bronze (UTC)',
-    source          STRING    NOT NULL COMMENT 'topcv | itviec | vietjobs | synthetic',
+    source          STRING    NOT NULL COMMENT 'topcv | itviec | vietjobs | tinix | synthetic',
     source_job_id   STRING    NOT NULL COMMENT 'ID tin trên nguồn (Kafka key)',
     schema_version  STRING    NOT NULL COMMENT 'Ví dụ job_posting.v1',
     crawl_ts        TIMESTAMP NOT NULL COMMENT 'Event time – dùng cho watermark',

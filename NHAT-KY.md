@@ -2,6 +2,14 @@
 
 Chỉ ghi sự kiện đáng nhớ: đổi hợp đồng hoặc file cấu hình chung, ghép hệ thống, chốt số liệu, quyết định quan trọng. Việc thường ngày đã có lịch sử git. Mục mới đặt trên cùng, vài dòng là đủ – xem [repo-routing](https://github.com/BD-WM-SA-D/joblens/blob/main/docs/repo-routing.md), mục Nhật ký.
 
+## 2026-12-07 · LTD6205 · không qua PR
+
+- **Thêm:** `spark-jobs/ingest_tinix.py` (Tinix → bronze bằng Spark, → Kafka `jobs.raw.tinix.v1`), `spark-jobs/enrich_jobs.py` (thư viện WM ghim commit → `silver.job_skills`, `silver.job_benefits`), `deploy/data/upload-tinix.sh`, `replay-tinix.sh`, topic `jobs.raw.tinix.v1`, dbt `mart_skill_demand_yearly` (khoảng tin cậy Wilson/Newcombe), `mart_benefit_share_yearly`, ADR 0002, `docs/thi-nghiem-tinix.md`, test.
+- **Sửa:** DAG bỏ `bronze_reviews` và các task `mining_*` (WM gỡ image batch), thêm `enrich_jobs`; `deploy/mining/install.sh` chỉ còn mining-service; image Spark chép thư viện WM (`deploy/lib.sh vendor_wm_lib`); GX nhận nguồn `tinix`; mart theo tháng bỏ `tinix`.
+- **Lý do:** WM lấy Tinix làm dữ liệu chính, gỡ crawler và image batch (WM PR #9, 06/12/2026).
+- **Ảnh hưởng repo khác:** `joblens` – PR `feat/nguon-tinix` (nguồn `tinix`, đổi bên ghi 2 bảng silver, 2 bảng gold mới) phải merge trước; WM – sửa `tests/test_env.py` (bên ghi `silver.job_skills`); PTTKHT – thêm 2 bảng gold theo năm. Đã nhắn nhóm: <chưa>.
+- **AI:** Claude Code – code nạp Tinix, enrich_jobs, DAG, dbt, test, docs; <người kiểm tra> đã kiểm tra
+
 ## 2026-11-29 (tối) · LTD6205 · không qua PR
 
 - **Sửa:** DAG thêm `mining_benefits` (`benefit-extractor` → `silver.job_benefits`); `mining_tables.py` tạo `silver.job_benefits`; `images.env` + `install.sh`: `absa-scorer` 0.1.2-3d0326c, `benefit-extractor` 0.1.0-3e95109, `mining-service` 0.2.0-3e95109; `deploy/mining/mining-service.yaml` (Deployment + Service, namespace `serving`); `report-real-ingest.sh` mục 6 thêm đãi ngộ và số dòng trùng của review_aspects.

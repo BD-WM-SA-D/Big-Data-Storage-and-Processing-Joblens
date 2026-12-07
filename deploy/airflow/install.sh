@@ -51,7 +51,7 @@ echo "==> DAG (ConfigMap joblens-dags từ airflow/dags/)"
 kubectl create configmap joblens-dags -n "$NS" --from-file="${REPO_ROOT}/airflow/dags/" \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 
-# Image mô hình Web Mining: chế độ + tag do deploy/mining/install.sh ghi vào ConfigMap joblens-mining; chưa cài → off
+# Chế độ mining-service (deploy/mining/install.sh ghi ConfigMap joblens-mining; chưa cài → off) – chỉ để ghi lại
 mining() { kubectl get configmap joblens-mining -n "$NS" -o jsonpath="{.data.$1}" 2>/dev/null || true; }
 MINING_MODE="$(mining mode)"; MINING_MODE="${MINING_MODE:-off}"
 
@@ -67,12 +67,6 @@ env:
     value: "$([ "$PROFILE" = lite ] && echo 0 || echo 1)"
   - name: AIRFLOW_VAR_JOBLENS_MINING_MODE
     value: "${MINING_MODE}"
-  - name: AIRFLOW_VAR_JOBLENS_SKILL_EXTRACTOR_IMAGE
-    value: "$(mining skill_extractor)"
-  - name: AIRFLOW_VAR_JOBLENS_BENEFIT_EXTRACTOR_IMAGE
-    value: "$(mining benefit_extractor)"
-  - name: AIRFLOW_VAR_JOBLENS_ABSA_SCORER_IMAGE
-    value: "$(mining absa_scorer)"
 EOF
 
 echo "==> Airflow (chart ${AIRFLOW_CHART_VERSION})"

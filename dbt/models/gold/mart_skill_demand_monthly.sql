@@ -3,7 +3,8 @@
 -- * Đếm theo job_uid: WM bỏ dedup từ 28/11 (BD issue #5), không còn ai ghi silver.job_dedup. Một việc đăng ở cả
 --   TopCV và ITviec được tính hai lần – giới hạn ghi trong báo cáo. Giữ khung "grp" để dễ gắn lại khóa nhóm nếu có
 --   cách gộp tin khác sau này.
--- * Chỉ tin crawl: bỏ vietjobs (first_seen_ts = ngày nạp, dồn cả bộ vào một tháng) và synthetic (mô phỏng/demo).
+-- * Chỉ tin có ngày: bỏ vietjobs (first_seen_ts = ngày nạp, dồn cả bộ vào một tháng), tinix (chỉ có năm – xem
+--   mart_skill_demand_yearly) và synthetic (mô phỏng/demo).
 -- * Tháng theo posted_date (ngày đăng trên nguồn), lùi về first_seen_ts khi null.
 -- * share = số nhóm có kỹ năng / số nhóm trong tháng của nhóm nghề; mom_change = share − share tháng trước
 --   (điểm %), tháng trước không có tin nào thì null; tháng trước có tin nhưng không có kỹ năng này thì tính share = 0.
@@ -14,7 +15,7 @@ with jobs as (
         date_trunc('month', coalesce(p.posted_date, cast(p.first_seen_ts as date))) as month,
         coalesce(p.category_source, 'unknown') as category_source
     from {{ source('silver', 'job_postings') }} p
-    where p.source not in ('vietjobs', 'synthetic')
+    where p.source not in ('vietjobs', 'tinix', 'synthetic')
 ),
 
 groups as (

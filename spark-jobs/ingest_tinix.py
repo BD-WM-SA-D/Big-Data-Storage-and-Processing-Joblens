@@ -1,0 +1,264 @@
+"""Nạp bộ Tinix Vietnamese Job Descriptions vào nền tảng – dữ liệu chính từ 06/12/2026 (Web Mining PR #9).
+
+Tinix (Le et al., CareerPathKG, EACL 2026 Industry Track; Hugging Face `tinixai/vietnamese-job-descriptions`,
+giấy phép CC BY-NC 4.0 – chỉ dùng cho học tập, nghiên cứu, phải trích dẫn): khoảng 607 nghìn tin mọi ngành,
+năm 2022–2026. File parquet gốc nằm trên s3://joblens/raw/tinix/ – tải lên bằng deploy/data/upload-tinix.sh.
+Không commit dữ liệu vào git.
+
+Hai đường nạp, một đường xử lý (ADR 0001; docs/adr/0002-tinix-du-lieu-chinh.md):
+  --sink bronze   Đường lô (lịch sử): Spark đọc parquet phân tán, đổi mỗi dòng thành message job_posting.v1 bằng
+                  mapInPandas (cùng hàm `to_message` với đường Kafka), MERGE vào Iceberg bronze.jobs_raw theo
+                  (kafka_topic = 'backfill.tinix', kafka_offset = id Tinix) → chạy lại không sinh trùng.
+                  Mặc định lấy các năm đã trọn (2022–2025): tin lịch sử.
+                  bash deploy/spark/submit.sh ingest_tinix --sink bronze
+  --sink kafka    Đường luồng (tin mới): gửi tin của năm --years (mặc định 2026) vào topic jobs.raw.tinix.v1 với tốc độ
+                  --rate tin/giây, như tin mới đăng; job streaming bronze_jobs nạp tiếp. Producer Python
+                  (confluent-kafka), không cần Spark: bash deploy/data/replay-tinix.sh
+
+Tinix chỉ có NĂM đăng, không có ngày: tin lịch sử lấy crawl_ts = 01/01 của năm đó (mốc thời gian theo năm, gold
+đo xu hướng theo năm – gold.mart_skill_demand_yearly); tin replay lấy crawl_ts = lúc gửi (event time thật của
+đường luồng). date_posted để null, không bịa ngày.
+
+source_job_id = cột `id` của Tinix – cùng khóa với Web-mining-joblens/tinix/ (package `tinix` của WM – vì vậy file này tên ingest_tinix, tránh trùng tên khi chép thư viện WM vào image) nên job_uid khớp giữa hai repo.
+Email và số điện thoại trong văn bản được che trước khi vào Kafka/bronze (hợp đồng job_posting.v1 không chứa dữ
+liệu cá nhân) – cùng nhãn <EMAIL>, <PHONE> với WM.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import os
+import re
+import sys
+from collections.abc import Iterable, Iterator
+from datetime import datetime, timezone
+
+SOURCE = "tinix"
+BACKFILL_TOPIC = "backfill.tinix"
+REPLAY_TOPIC = "jobs.raw.tinix.v1"
+DEFAULT_INPUT = "s3://joblens/raw/tinix/"
+HISTORY_YEARS = (2022, 2023, 2024, 2025)
+LIVE_YEARS = (2026,)
+COLUMNS = [
+    "id", "year", "job_title", "company_name", "salary", "location", "experience_level", "job_position",
+    "job_type", "job_industry", "job_description", "requirements", "benefits",
+]  # fmt: skip
+TEXT_COLUMNS = ("job_description", "requirements", "benefits")
+# ngành công ty của Tinix không mang thông tin (tin không ghi ngành) – cùng tập với WM tinix/clean.py
+NO_INDUSTRY = {"chưa xác định", "nghề nghiệp khác", "khác", ""}
+
+log = logging.getLogger("tinix")
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# số Việt Nam 9–11 chữ số, cho phép dấu cách/chấm/gạch giữa các nhóm: 0912 345 678, +84 912.345.678, 028-3812-3456
+_PHONE = re.compile(r"(?<![\w.])(?:\+?84|0)(?:[\s.\-]?\d){8,10}(?![\w])")
+
+
+def mask_pii(text: str | None) -> str | None:
+    """Che email và số điện thoại. Giữ nguyên chuỗi khác (lương "8.000.000 - 10.000.000" không bắt đầu bằng 0/84)."""
+    if not isinstance(text, str) or not text:
+        return text
+    return _PHONE.sub("<PHONE>", _EMAIL.sub("<EMAIL>", text))
+
+
+def _blank(value) -> str | None:
+    if value is None or (isinstance(value, float) and value != value):  # None hoặc NaN của pandas
+        return None
+    s = str(value).strip()
+    return s or None
+
+
+def primary_industry(value) -> str | None:
+    """Ngành chính: phần đầu của "A / B / C" nếu có ý nghĩa (ngành công ty của Tinix)."""
+    parts = [p.strip() for p in (_blank(value) or "").split(" / ") if p.strip()]
+    if parts and parts[0].lower() not in NO_INDUSTRY:
+        return parts[0]
+    return None
+
+
+def split_locations(value) -> list[str]:
+    """Địa điểm Tinix: một hoặc nhiều địa chỉ ngăn bởi ';' hoặc '|'. Giữ nguyên chuỗi – silver chuẩn hóa tỉnh."""
+    return [p.strip() for p in re.split(r"[;|]", _blank(value) or "") if p.strip()]
+
+
+def year_start(year) -> str:
+    return f"{int(year):04d}-01-01T00:00:00Z"
+
+
+def to_message(row: dict, crawl_ts: str | None = None) -> dict:
+    """Một dòng Tinix → message job_posting.v1 (schema joblens/schemas/kafka/job_posting.v1.json 1.4.0).
+
+    crawl_ts None: lấy 01/01 của năm đăng (tin lịch sử). content_hash tính trên payload đã che PII, không gồm
+    crawl_ts – gửi lại cùng tin ra cùng hash.
+    """
+    payload = {
+        "title": _blank(row.get("job_title")) or "",
+        "company_name": _blank(row.get("company_name")),
+        "company_id": None,
+        "salary_text": _blank(row.get("salary")),
+        "locations": split_locations(row.get("location")),
+        "experience_text": _blank(row.get("experience_level")),
+        "level": _blank(row.get("job_position")),
+        "employment_type": _blank(row.get("job_type")),
+        "category": primary_industry(row.get("job_industry")),
+        "deadline": None,
+        "date_posted": None,
+        "skill_tags": [],
+        "description": mask_pii(_blank(row.get("job_description"))),
+        "requirements": mask_pii(_blank(row.get("requirements"))),
+        "benefits": mask_pii(_blank(row.get("benefits"))),
+    }
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {
+        "schema_version": "job_posting.v1",
+        "source": SOURCE,
+        "source_job_id": str(int(row["id"])),
+        "url": None,
+        "crawl_ts": crawl_ts or year_start(row["year"]),
+        "lastmod": None,
+        "content_hash": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        "raw_html_uri": None,
+        "payload": payload,
+    }
+
+
+def parse_years(value: str) -> tuple[int, ...]:
+    """"2022-2025" hoặc "2026" hoặc "2024,2026" → tuple năm."""
+    out: list[int] = []
+    for part in value.split(","):
+        part = part.strip()
+        if "-" in part:
+            a, b = (int(x) for x in part.split("-", 1))
+            out += range(a, b + 1)
+        elif part:
+            out.append(int(part))
+    return tuple(sorted(set(out)))
+
+
+# ---------- đường lô: Spark ----------
+
+
+def _messages_udf(batches: Iterator) -> Iterator:
+    """mapInPandas: mỗi lô Arrow các dòng Tinix → (topic, partition, offset, key, value) như bản ghi Kafka."""
+    import pandas as pd
+
+    for pdf in batches:
+        recs = pdf.to_dict("records")
+        msgs = [to_message(r) for r in recs]
+        yield pd.DataFrame(
+            {
+                "topic": BACKFILL_TOPIC,
+                "partition": -1,
+                "offset": [int(r["id"]) for r in recs],
+                "key": [m["source_job_id"].encode() for m in msgs],
+                "value": [json.dumps(m, ensure_ascii=False).encode() for m in msgs],
+            }
+        )
+
+
+def load_bronze(spark, input_uri: str, years: Iterable[int], limit: int = 0) -> dict:
+    """Đọc parquet Tinix (phân tán), MERGE vào bronze.jobs_raw. Trả số đếm để ghi log/báo cáo."""
+    from pyspark.sql import functions as F
+
+    import bronze_jobs
+
+    src = spark.read.parquet(input_uri.replace("s3://", "s3a://"))
+    missing = [c for c in COLUMNS if c not in src.columns]
+    if missing:
+        raise ValueError(f"Parquet thiếu cột {missing} – không phải Tinix?")
+    years = list(years)
+    rows = src.select(*COLUMNS).filter(F.col("year").isin(years)).filter(F.trim("job_title") != "")
+    if limit:
+        rows = rows.limit(limit)
+    kafka_like = rows.mapInPandas(
+        _messages_udf, "topic string, partition int, offset long, key binary, value binary"
+    )
+    staged = bronze_jobs.to_bronze(kafka_like).cache()  # đọc hai lần: đếm lỗi + ghi
+    n_bad = staged.filter(~F.col("_valid")).count()
+    good = staged.filter(F.col("_valid")).select(*bronze_jobs.BRONZE_COLUMNS)
+    spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {bronze_jobs.CATALOG}.bronze")
+    spark.sql(bronze_jobs.DDL)
+    before = spark.table(bronze_jobs.TABLE).filter(F.col("kafka_topic") == BACKFILL_TOPIC).count()
+    good.createOrReplaceTempView("tinix_new")
+    # khóa (kafka_topic, kafka_offset) = (backfill.tinix, id Tinix): chạy lại hay chạy thêm năm không sinh trùng
+    spark.sql(
+        f"""MERGE INTO {bronze_jobs.TABLE} t USING tinix_new s
+            ON t.kafka_topic = s.kafka_topic AND t.kafka_offset = s.kafka_offset
+            WHEN NOT MATCHED THEN INSERT *"""
+    )
+    after = spark.table(bronze_jobs.TABLE).filter(F.col("kafka_topic") == BACKFILL_TOPIC).count()
+    staged.unpersist()
+    return {"years": years, "invalid": n_bad, "inserted": after - before, "backfill_rows": after}
+
+
+# ---------- đường luồng: Kafka ----------
+
+
+def _open_parquet(input_uri: str):
+    """pyarrow.dataset trên S3 (SeaweedFS, path-style) hoặc đường dẫn cục bộ."""
+    import pyarrow.dataset as ds
+
+    if input_uri.startswith("s3://"):
+        from pyarrow import fs
+
+        endpoint = os.environ["JOBLENS_S3_ENDPOINT"]
+        s3 = fs.S3FileSystem(
+            endpoint_override=endpoint.split("://", 1)[-1],
+            scheme=endpoint.split("://", 1)[0] if "://" in endpoint else "http",
+            access_key=os.environ.get("AWS_ACCESS_KEY_ID") or os.environ.get("JOBLENS_S3_ACCESS_KEY_ID"),
+            secret_key=os.environ.get("AWS_SECRET_ACCESS_KEY") or os.environ.get("JOBLENS_S3_SECRET_ACCESS_KEY"),
+            region=os.environ.get("JOBLENS_S3_REGION", "us-east-1"),
+            force_virtual_addressing=False,
+        )
+        return ds.dataset(input_uri.removeprefix("s3://").rstrip("/"), format="parquet", filesystem=s3)
+    return ds.dataset(input_uri, format="parquet")
+
+
+def read_live(input_uri: str, years: Iterable[int], limit: int = 0) -> list[dict]:
+    """Đọc tin của các năm `years` (chỉ cột cần, lọc đẩy xuống parquet), theo thứ tự id – thứ tự replay cố định."""
+    import pyarrow.compute as pc
+
+    data = _open_parquet(input_uri)
+    table = data.to_table(columns=COLUMNS, filter=pc.field("year").isin(list(years)))
+    table = table.sort_by("id")
+    if limit:
+        table = table.slice(0, limit)
+    return [r for r in table.to_pylist() if (r.get("job_title") or "").strip()]
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description="Nạp Tinix vào bronze (đường lô) hoặc replay vào Kafka (đường luồng)")
+    p.add_argument("--input", default=DEFAULT_INPUT, help="parquet Tinix: s3://… (file hoặc thư mục) hoặc cục bộ")
+    p.add_argument("--sink", choices=["bronze", "kafka"], default="bronze")
+    p.add_argument("--years", default="", help="ví dụ 2022-2025 hoặc 2026; mặc định bronze 2022-2025, kafka 2026")
+    p.add_argument("--limit", type=int, default=0, help="chỉ lấy N tin (0 = tất cả)")
+    p.add_argument("--rate", type=float, default=50.0, help="Kafka: số tin/giây")
+    p.add_argument("--batch", type=int, default=500, help="Kafka: số tin mỗi lần gửi")
+    args = p.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    years = parse_years(args.years) if args.years else (HISTORY_YEARS if args.sink == "bronze" else LIVE_YEARS)
+
+    if args.sink == "kafka":
+        import vietjobs  # dùng chung producer idempotent, giữ tốc độ, event time = lúc gửi
+
+        rows = read_live(args.input, years, args.limit)
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        msgs = [to_message(r, now) for r in rows]
+        log.info("đọc %s tin Tinix năm %s từ %s", len(msgs), list(years), args.input)
+        vietjobs.replay_to_kafka(
+            msgs, os.environ["JOBLENS_KAFKA_BOOTSTRAP"], args.rate, args.batch, topic=REPLAY_TOPIC
+        )
+        return
+
+    import bronze_jobs
+
+    spark = bronze_jobs.build_session("tinix-bronze")
+    stats = load_bronze(spark, args.input, years, args.limit)
+    log.info("Tinix → %s: %s", bronze_jobs.TABLE, stats)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

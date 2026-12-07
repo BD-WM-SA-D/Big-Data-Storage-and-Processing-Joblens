@@ -116,3 +116,20 @@ spec:
   replicas: 1
   config:
     retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: jobs-raw-tinix-v1
+  namespace: ingest
+  labels:
+    strimzi.io/cluster: joblens
+spec:
+  # key = source_job_id (id Tinix); ghi: spark-jobs/ingest_tinix.py --sink kafka (lớp tốc độ – replay tin 2026 như tin mới
+  # đăng, docs/adr/0002). schema job_posting.v1 1.4.0 cho phép source = tinix. 6 partition như vietjobs: replay
+  # 200 tin/giây, bronze_jobs đọc song song theo partition.
+  topicName: jobs.raw.tinix.v1
+  partitions: 6
+  replicas: 1
+  config:
+    retention.ms: 604800000

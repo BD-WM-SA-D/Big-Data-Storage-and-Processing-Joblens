@@ -1,0 +1,94 @@
+"""Kiểm thử nạp Tinix (spark-jobs/ingest_tinix.py): dòng Tinix → message job_posting.v1, che PII, chọn năm, lô mapInPandas."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from joblens_contracts import job_uid, load_schema
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "spark-jobs"))
+import normalize as N  # noqa: E402
+import ingest_tinix as tinix  # noqa: E402
+
+ROW = {
+    "id": 123456,
+    "year": 2024,
+    "job_title": " Nhân viên Kế toán tổng hợp ",
+    "company_name": "Công ty TNHH ABC",
+    "salary": "10 - 15 triệu",
+    "location": "Tầng 5, 12 Duy Tân, Cầu Giấy, Hà Nội; Quận 1, Hồ Chí Minh",
+    "experience_level": "2 năm",
+    "job_position": "Nhân viên",
+    "job_type": "Toàn thời gian",
+    "job_industry": "Kế toán / Kiểm toán / Tài chính",
+    "job_description": "Lập báo cáo thuế - Sử dụng MISA. Liên hệ 0912 345 678 hoặc hr.abc@gmail.com",
+    "requirements": "Thành thạo Excel",
+    "benefits": "Lương tháng 13 - Bảo hiểm đầy đủ",
+}
+
+
+def test_message_fields_and_year_start_crawl_ts():
+    m = tinix.to_message(ROW)
+    assert m["source"] == "tinix" and m["source_job_id"] == "123456" and m["url"] is None
+    assert m["crawl_ts"] == "2024-01-01T00:00:00Z"  # Tinix chỉ có năm: đường lô lấy đầu năm
+    p = m["payload"]
+    assert p["title"] == "Nhân viên Kế toán tổng hợp" and p["category"] == "Kế toán"
+    assert p["locations"] == ["Tầng 5, 12 Duy Tân, Cầu Giấy, Hà Nội", "Quận 1, Hồ Chí Minh"]
+    assert p["date_posted"] is None and p["skill_tags"] == []
+    # job_uid khớp với WM: sha1("tinix:<id>")
+    assert job_uid("tinix", m["source_job_id"]) == job_uid("tinix", "123456")
+
+
+def test_pii_masked_salary_untouched():
+    p = tinix.to_message(ROW)["payload"]
+    assert "0912" not in p["description"] and "@" not in p["description"]
+    assert "<PHONE>" in p["description"] and "<EMAIL>" in p["description"]
+    assert tinix.mask_pii("Lương 8.000.000 - 10.000.000 VNĐ, 0 - 2 năm, hotline +84 28 3812 3456") == (
+        "Lương 8.000.000 - 10.000.000 VNĐ, 0 - 2 năm, hotline <PHONE>"
+    )
+
+
+def test_content_hash_ignores_crawl_ts_and_live_ts():
+    a = tinix.to_message(ROW)
+    b = tinix.to_message(ROW, "2026-12-07T10:00:00Z")
+    assert a["content_hash"] == b["content_hash"] and b["crawl_ts"] == "2026-12-07T10:00:00Z"
+
+
+@pytest.mark.parametrize(
+    ("value", "want"),
+    [("Chưa xác định", None), ("Khác / IT", None), ("", None), (None, None), (float("nan"), None),
+     ("Bán lẻ / Hàng tiêu dùng", "Bán lẻ")],
+)  # fmt: skip
+def test_primary_industry(value, want):
+    assert tinix.primary_industry(value) == want
+
+
+def test_parse_years():
+    assert tinix.parse_years("2022-2025") == (2022, 2023, 2024, 2025)
+    assert tinix.parse_years("2026, 2024") == (2024, 2026)
+
+
+def test_message_valid_for_contract_and_normalizes():
+    schema = load_schema("job_posting.v1")
+    if "tinix" not in schema["properties"]["source"]["enum"]:
+        pytest.skip("joblens-contracts đã cài chưa có source = tinix (job_posting.v1 1.4.0 – PR joblens chưa merge)")
+    jsonschema = pytest.importorskip("jsonschema")
+    msg = tinix.to_message(ROW)
+    jsonschema.Draft202012Validator(schema).validate(msg)
+    norm = N.normalize_payload(msg["payload"])
+    assert norm["salary_min_vnd"] == 10_000_000 and norm["salary_max_vnd"] == 15_000_000
+    assert set(norm["location_codes"]) >= {"01"}  # Hà Nội
+
+
+def test_messages_udf_builds_kafka_like_rows():
+    pd = pytest.importorskip("pandas")
+    rows = [ROW, {**ROW, "id": 7, "year": 2025, "benefits": None}]
+    out = list(tinix._messages_udf(iter([pd.DataFrame(rows)])))[0]
+    assert list(out["offset"]) == [123456, 7] and set(out["topic"]) == {"backfill.tinix"}
+    assert out["key"][1] == b"7"
+    m = json.loads(out["value"][1])
+    assert m["crawl_ts"] == "2025-01-01T00:00:00Z" and m["payload"]["benefits"] is None

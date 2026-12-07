@@ -52,9 +52,36 @@ build_import() {
   fi
 }
 
+# wm_checkout REF – bản clone repo Web Mining (~/.cache/joblens) ở commit REF, in đường dẫn ra stdout.
+wm_checkout() {
+  # shellcheck source=mining/images.env
+  . "${REPO_ROOT}/deploy/mining/images.env"
+  local src="${XDG_CACHE_HOME:-$HOME/.cache}/joblens/web-mining-src"
+  [ -d "$src/.git" ] || git clone -q "$WM_REPO" "$src" >&2
+  git -C "$src" cat-file -e "$1^{commit}" 2>/dev/null || git -C "$src" fetch -q origin >&2
+  git -C "$src" checkout -q --detach "$1" >&2
+  echo "$src"
+}
+
+# vendor_wm_lib – chép thư viện WM (Python thuần + từ điển, commit WM_LIB_REF) vào build/wm-lib/ (gitignore) để
+# image spark-jobs có /opt/wm cho enrich_jobs. Chỉ thư mục cần; không có dữ liệu hay mô hình (WM không commit).
+vendor_wm_lib() {
+  # shellcheck source=mining/images.env
+  . "${REPO_ROOT}/deploy/mining/images.env"
+  local dest="${REPO_ROOT}/build/wm-lib"
+  if [ "$(cat "$dest/.ref" 2>/dev/null)" != "$WM_LIB_REF" ]; then
+    local src; src="$(wm_checkout "$WM_LIB_REF")"
+    rm -rf "$dest" && mkdir -p "$dest"
+    git -C "$src" archive "$WM_LIB_REF" ie annotation common service tinix | tar -x -C "$dest"
+    echo "$WM_LIB_REF" > "$dest/.ref"
+    echo "==> Thư viện Web Mining @ ${WM_LIB_REF:0:7} → build/wm-lib/" >&2
+  fi
+}
+
 # spark_image – build + nạp image Spark job, in tag ra stdout (log build ra stderr).
 spark_image() {
-  local tag; tag="$(image_tag joblens/spark-jobs 0.1.0 spark-jobs dbt/seeds)"
+  vendor_wm_lib
+  local tag; tag="$(image_tag joblens/spark-jobs 0.1.0 spark-jobs dbt/seeds deploy/mining/images.env)"
   build_import "$tag" "${REPO_ROOT}/spark-jobs/Dockerfile" "$REPO_ROOT" >&2
   echo "$tag"
 }

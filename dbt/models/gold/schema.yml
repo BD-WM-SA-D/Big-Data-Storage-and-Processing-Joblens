@@ -89,6 +89,36 @@ models:
                 to: ref('dim_skill')
                 field: skill_id
 
+  - name: mart_skill_demand_yearly
+    description: Nhu cầu kỹ năng theo năm × nhóm ngành, kèm khoảng tin cậy Wilson/Newcombe – contract joblens gold.mart_skill_demand_yearly 0.1.0
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [year, skill_id, category_source]
+    columns:
+      - name: share
+        data_tests: [not_null]
+      - name: share_ci_low
+        data_tests: [not_null]
+      - name: share_ci_high
+        data_tests: [not_null]
+      - name: skill_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_skill')
+                field: skill_id
+
+  - name: mart_benefit_share_yearly
+    description: Tỉ lệ tin hứa từng nhóm đãi ngộ theo năm × nhóm ngành – contract joblens gold.mart_benefit_share_yearly 0.1.0
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [year, benefit_group, category_source]
+    columns:
+      - name: share
+        data_tests: [not_null]
+
   - name: dim_company
     description: Công ty gộp giữa tin và review – contract joblens gold.dim_company 0.1.0
     columns:

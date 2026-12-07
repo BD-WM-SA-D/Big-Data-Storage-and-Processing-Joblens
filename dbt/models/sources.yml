@@ -50,11 +50,27 @@ sources:
                     values: [new, changed]
 
       - name: job_skills
-        description: Kỹ năng trích từ tin – image skill-extractor (WM) ghi; joblens silver.job_skills 0.1.1
+        description: Kỹ năng trích từ tin – Spark job enrich_jobs (BD, thư viện WM ghim commit) ghi; joblens silver.job_skills 0.2.0
+        data_tests:
+          - unique_combination:
+              arguments:
+                columns: [job_uid, skill_id, field, span_start]
         columns:
           - name: job_uid
             data_tests: [not_null]
           - name: skill_id
+            data_tests: [not_null]
+
+      - name: job_benefits
+        description: Nhóm đãi ngộ từng câu quyền lợi – Spark job enrich_jobs (BD, luật WM ghim commit) ghi; joblens silver.job_benefits 0.2.0
+        data_tests:
+          - unique_combination:
+              arguments:
+                columns: [job_uid, field, sentence_index, benefit_group]
+        columns:
+          - name: job_uid
+            data_tests: [not_null]
+          - name: benefit_group
             data_tests: [not_null]
 
       - name: review_aspects
