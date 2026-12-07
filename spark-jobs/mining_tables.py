@@ -1,7 +1,8 @@
-"""Bảng silver mà image của Web Mining ghi vào – Big Data tạo bảng, image chỉ ghi (ADR 0001 D3, issue #2).
+"""Bảng silver chứa kết quả mô hình Web Mining – Big Data tạo bảng rỗng đúng contract (ADR 0001 D3, issue #2).
 
-Ranh giới: repo này KHÔNG ghi dòng nào vào các bảng dưới đây (quy tắc 2) – chỉ tạo bảng rỗng đúng contract để
-image skill-extractor / benefit-extractor / absa-scorer ghi bằng pyiceberg, và để dbt có nguồn đọc ngay cả khi chưa chạy image.
+Bên ghi theo contract: job_skills, job_benefits (0.2.0) do Spark job enrich_jobs của repo này ghi bằng thư viện WM ghim
+commit (WM gỡ image batch 06/12/2026 – docs/adr/0002-tinix-du-lieu-chinh.md); review_aspects, job_dedup vẫn là bảng của
+WM – repo này không ghi dòng nào vào hai bảng đó (quy tắc 2), chỉ tạo để dbt có nguồn đọc.
 Cột, kiểu, partition theo contract ở joblens/schemas/tables/silver/ (tests/test_mining_tables.py so khớp).
 
 Gọi từ bronze_reviews.py (mỗi lượt DAG); chạy riêng:  bash deploy/spark/submit.sh mining_tables
@@ -26,14 +27,14 @@ TABLES: dict[str, tuple[str, str, str]] = {
     span_start INT NOT NULL, span_end INT NOT NULL, confidence DOUBLE NOT NULL, extractor_version STRING NOT NULL,
     run_id STRING NOT NULL""",
         "bucket(16, job_uid)",
-        "Kỹ năng trích từ tin – image skill-extractor (WM) ghi; contract joblens silver.job_skills 0.1.1",
+        "Kỹ năng trích từ tin – enrich_jobs (BD, thư viện WM) ghi; contract joblens silver.job_skills 0.2.0",
     ),
     "silver.job_benefits": (
         """job_uid STRING NOT NULL, benefit_group STRING NOT NULL, field STRING NOT NULL, sentence_index INT NOT NULL,
     sentence_text STRING NOT NULL, confidence DOUBLE NOT NULL, extractor_version STRING NOT NULL,
     run_id STRING NOT NULL""",
         "bucket(16, job_uid)",
-        "Nhóm đãi ngộ từng câu của tin – image benefit-extractor (WM) ghi; contract joblens silver.job_benefits 0.1.0",
+        "Nhóm đãi ngộ từng câu của tin – enrich_jobs (BD, luật WM) ghi; contract joblens silver.job_benefits 0.2.0",
     ),
     # WM bỏ dedup từ 28/11 (issue #5), không còn ai ghi; vẫn tạo vì contract còn ở joblens (chờ PTTKHT xác nhận)
     "silver.job_dedup": (

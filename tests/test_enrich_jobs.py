@@ -41,7 +41,11 @@ def contract_columns(table: str) -> list[str]:
 
 
 def test_skill_rows_spans_point_into_silver_text_and_match_contract():
-    fields = {"description": "Dùng Python, SQL và Python", "requirements": None, "skill_tags": ["SQL"]}
+    fields = {
+        "description": "Dùng Python, SQL và Python",
+        "requirements": None,
+        "skill_tags": ["SQL"],
+    }
     rows = E.skill_rows("u1", fields, fake_extract, "wm@abc", "run1")
     assert [(r["skill_id"], r["field"], r["span_start"]) for r in rows] == [
         ("joblens:python", "description", 5),
@@ -50,17 +54,33 @@ def test_skill_rows_spans_point_into_silver_text_and_match_contract():
         ("joblens:sql", "skill_tags", 0),
     ]
     for r in rows[:3]:
-        assert fields["description"][r["span_start"] : r["span_end"]] == r["surface_form"]
+        assert (
+            fields["description"][r["span_start"] : r["span_end"]] == r["surface_form"]
+        )
     assert list(rows[0]) == contract_columns("silver.job_skills")
-    assert E.SKILLS_SCHEMA.replace(" string", "").replace(" int", "").replace(" double", "").split(", ") == list(rows[0])
+    assert E.SKILLS_SCHEMA.replace(" string", "").replace(" int", "").replace(
+        " double", ""
+    ).split(", ") == list(rows[0])
 
 
 def test_benefit_rows_index_sentences_and_mask():
-    sents = lambda t: [s.strip() for s in t.split(".") if s.strip()]  # noqa: E731
-    pred = lambda s: {"bao_hiem"} if "Bảo hiểm" in s else ({"luong", "thuong"} if "13" in s else set())  # noqa: E731
-    mask = lambda s: s.replace("0912", "<PHONE>")  # noqa: E731 – luật chạy trên câu đã che, câu lưu cũng đã che
-    rows = E.benefit_rows("u1", "Bảo hiểm 0912. Học hỏi. Tháng 13", sents, pred, mask, "v", "r")
-    assert [(r["sentence_index"], r["benefit_group"], r["sentence_text"]) for r in rows] == [
+    def sents(t):
+        return [s.strip() for s in t.split(".") if s.strip()]
+
+    def pred(s):
+        if "Bảo hiểm" in s:
+            return {"bao_hiem"}
+        return {"luong", "thuong"} if "13" in s else set()
+
+    def mask(s):  # luật chạy trên câu đã che, câu lưu cũng đã che
+        return s.replace("0912", "<PHONE>")
+
+    rows = E.benefit_rows(
+        "u1", "Bảo hiểm 0912. Học hỏi. Tháng 13", sents, pred, mask, "v", "r"
+    )
+    assert [
+        (r["sentence_index"], r["benefit_group"], r["sentence_text"]) for r in rows
+    ] == [
         (0, "bao_hiem", "Bảo hiểm <PHONE>"),
         (2, "luong", "Tháng 13"),
         (2, "thuong", "Tháng 13"),
@@ -71,12 +91,18 @@ def test_benefit_rows_index_sentences_and_mask():
 
 def _wm_dir() -> Path | None:
     for d in (os.environ.get("JOBLENS_WM_LIB_DIR"), ROOT.parent / "Web-mining-joblens"):
-        if d and (Path(d) / "service" / "skills.py").exists() and (Path(d) / "ie" / "dai_ngo_rules.py").exists():
+        if (
+            d
+            and (Path(d) / "service" / "skills.py").exists()
+            and (Path(d) / "ie" / "dai_ngo_rules.py").exists()
+        ):
             return Path(d)
     return None
 
 
-@pytest.mark.skipif(_wm_dir() is None, reason="không có bản clone thư viện WM (JOBLENS_WM_LIB_DIR)")
+@pytest.mark.skipif(
+    _wm_dir() is None, reason="không có bản clone thư viện WM (JOBLENS_WM_LIB_DIR)"
+)
 def test_real_wm_library_on_tinix_like_job(monkeypatch):
     pytest.importorskip("pandas")
     monkeypatch.syspath_prepend(str(_wm_dir()))
@@ -87,7 +113,12 @@ def test_real_wm_library_on_tinix_like_job(monkeypatch):
     labels = {desc[r["span_start"] : r["span_end"]] for r in skills}
     assert "Python" in labels and "PostgreSQL" in labels
     ben = "Lương tháng 13 - Đóng bảo hiểm xã hội đầy đủ theo quy định - Laptop làm việc"
-    groups = {r["benefit_group"] for r in E.benefit_rows("u", ben, wm["sentences"], wm["predict"], wm["mask"], "v", "r")}
+    groups = {
+        r["benefit_group"]
+        for r in E.benefit_rows(
+            "u", ben, wm["sentences"], wm["predict"], wm["mask"], "v", "r"
+        )
+    }
     assert {"thuong", "bao_hiem", "thiet_bi"} <= groups
     E._WM.clear()
 
@@ -102,10 +133,16 @@ def test_spark_partition_functions_yield_frames_with_schema_columns(monkeypatch)
         {"job_uid": ["a", "b"], "description": ["Python", None], "requirements": [None, "SQL"],
          "skill_tags": [None, ["Python"]], "benefits": ["Lương cao", ""]}
     )  # fmt: skip
-    sk = next(E._skills_partition("v", "r")(iter([df[["job_uid", "description", "requirements", "skill_tags"]]])))
+    sk = next(
+        E._skills_partition("v", "r")(
+            iter([df[["job_uid", "description", "requirements", "skill_tags"]]])
+        )
+    )
     assert list(sk.columns) == contract_columns("silver.job_skills") and len(sk) == 3
     bn = next(E._benefits_partition("v", "r")(iter([df[["job_uid", "benefits"]]])))
-    assert list(bn.columns) == contract_columns("silver.job_benefits") and list(bn["job_uid"]) == ["a"]
+    assert list(bn.columns) == contract_columns("silver.job_benefits") and list(
+        bn["job_uid"]
+    ) == ["a"]
 
 
 def test_contract_file_is_yaml():  # giữ yaml làm phụ thuộc rõ ràng của bộ test này

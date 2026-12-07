@@ -31,7 +31,10 @@ CATALOG = "lake"
 SOURCE_TABLE = f"{CATALOG}.silver.job_postings"
 SKILLS = f"{CATALOG}.silver.job_skills"
 BENEFITS = f"{CATALOG}.silver.job_benefits"
-SKILL_FIELDS = ("description", "requirements")  # contract job_skills.field: description | requirements | skill_tags
+SKILL_FIELDS = (
+    "description",
+    "requirements",
+)  # contract job_skills.field: description | requirements | skill_tags
 SKILLS_SCHEMA = (
     "job_uid string, skill_id string, surface_form string, field string, span_start int, span_end int, "
     "confidence double, extractor_version string, run_id string"
@@ -47,7 +50,9 @@ log = logging.getLogger("enrich_jobs")
 def wm_ref() -> str:
     """Commit thư viện WM trong image (build/wm-lib/.ref do deploy/lib.sh ghi) – 7 ký tự, ghi vào extractor_version."""
     try:
-        with open(os.environ.get("JOBLENS_WM_LIB_DIR", "/opt/wm") + "/.ref", encoding="utf-8") as f:
+        with open(
+            os.environ.get("JOBLENS_WM_LIB_DIR", "/opt/wm") + "/.ref", encoding="utf-8"
+        ) as f:
             return f.read().strip()[:7]
     except OSError:
         return "unknown"
@@ -56,7 +61,9 @@ def wm_ref() -> str:
 # ---------- hàm thuần (kiểm thử được không cần Spark, không cần mã WM) ----------
 
 
-def skill_rows(job_uid: str, fields: dict, extract: Callable, version: str, run_id: str) -> list[dict]:
+def skill_rows(
+    job_uid: str, fields: dict, extract: Callable, version: str, run_id: str
+) -> list[dict]:
     """Kỹ năng của một tin. extract(text) → [(start, end, surface, skill)] với skill có .skill_id (SkillCatalog).
     Span tính trên đúng văn bản của silver (không biến đổi trước) nên app tô sáng được."""
     out, seen = [], set()
@@ -92,7 +99,13 @@ def skill_rows(job_uid: str, fields: dict, extract: Callable, version: str, run_
 
 
 def benefit_rows(
-    job_uid: str, text, sentences: Callable, predict: Callable, mask: Callable, version: str, run_id: str
+    job_uid: str,
+    text,
+    sentences: Callable,
+    predict: Callable,
+    mask: Callable,
+    version: str,
+    run_id: str,
 ) -> list[dict]:
     """Nhóm đãi ngộ theo câu của trường benefits. sentence_index = thứ tự câu (sau khi bỏ câu cụt)."""
     if not isinstance(text, str) or not text.strip():
@@ -127,7 +140,9 @@ def wm_library() -> dict:
         catalog = SkillCatalog()
         _WM.update(
             extract=catalog.extract,
-            sentences=lambda t: [s for s in split_sentences(unflatten(t)) if not is_fragment(s)],
+            sentences=lambda t: [
+                s for s in split_sentences(unflatten(t)) if not is_fragment(s)
+            ],
             predict=predict,
             mask=mask_pii,
         )
@@ -145,7 +160,9 @@ def _skills_partition(version: str, run_id: str) -> Callable[[Iterator], Iterato
                 tags = r.get("skill_tags")
                 r["skill_tags"] = list(tags) if tags is not None else []
                 rows += skill_rows(r["job_uid"], r, wm["extract"], version, run_id)
-            yield pd.DataFrame(rows, columns=[c.split()[0] for c in SKILLS_SCHEMA.split(", ")])
+            yield pd.DataFrame(
+                rows, columns=[c.split()[0] for c in SKILLS_SCHEMA.split(", ")]
+            )
 
     return run
 
@@ -158,8 +175,18 @@ def _benefits_partition(version: str, run_id: str) -> Callable[[Iterator], Itera
         for pdf in batches:
             rows = []
             for uid, text in zip(pdf["job_uid"], pdf["benefits"], strict=True):
-                rows += benefit_rows(uid, text, wm["sentences"], wm["predict"], wm["mask"], version, run_id)
-            yield pd.DataFrame(rows, columns=[c.split()[0] for c in BENEFITS_SCHEMA.split(", ")])
+                rows += benefit_rows(
+                    uid,
+                    text,
+                    wm["sentences"],
+                    wm["predict"],
+                    wm["mask"],
+                    version,
+                    run_id,
+                )
+            yield pd.DataFrame(
+                rows, columns=[c.split()[0] for c in BENEFITS_SCHEMA.split(", ")]
+            )
 
     return run
 
@@ -172,17 +199,36 @@ def write(spark, df, table: str, changed: bool) -> None:
     if not changed:
         df.writeTo(table).overwrite(F.lit(True))
         return
-    spark.sql(f"DELETE FROM {table} WHERE job_uid IN (SELECT job_uid FROM enrich_changed)")
+    spark.sql(
+        f"DELETE FROM {table} WHERE job_uid IN (SELECT job_uid FROM enrich_changed)"
+    )
     df.writeTo(table).append()
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(description="Kỹ năng và đãi ngộ của tin bằng thư viện Web Mining")
-    p.add_argument("--changed-since", default="", help="ISO 8601; rỗng = mọi tin (thay toàn bộ bảng)")
-    p.add_argument("--sources", default="", help="ví dụ tinix,topcv; rỗng = mọi nguồn trừ synthetic")
-    p.add_argument("--partitions", type=int, default=0, help="số phần chia việc (0 = 4 × số lõi Spark)")
+    p = argparse.ArgumentParser(
+        description="Kỹ năng và đãi ngộ của tin bằng thư viện Web Mining"
+    )
+    p.add_argument(
+        "--changed-since",
+        default="",
+        help="ISO 8601; rỗng = mọi tin (thay toàn bộ bảng)",
+    )
+    p.add_argument(
+        "--sources",
+        default="",
+        help="ví dụ tinix,topcv; rỗng = mọi nguồn trừ synthetic",
+    )
+    p.add_argument(
+        "--partitions",
+        type=int,
+        default=0,
+        help="số phần chia việc (0 = 4 × số lõi Spark)",
+    )
     args = p.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
 
     from pyspark.sql import functions as F
 
@@ -192,23 +238,43 @@ def main(argv: list[str] | None = None) -> None:
     spark = bronze_jobs.build_session("enrich-jobs")
     mining_tables.ensure(spark)
     version = f"wm-dict-rules@{wm_ref()}"
-    run_id = os.environ.get("AIRFLOW_CTX_DAG_RUN_ID") or f"manual-{uuid.uuid4().hex[:8]}"
+    run_id = (
+        os.environ.get("AIRFLOW_CTX_DAG_RUN_ID") or f"manual-{uuid.uuid4().hex[:8]}"
+    )
 
     jobs = spark.table(SOURCE_TABLE).select(
-        "job_uid", "source", "updated_ts", "description", "requirements", "benefits", "skill_tags"
+        "job_uid",
+        "source",
+        "updated_ts",
+        "description",
+        "requirements",
+        "benefits",
+        "skill_tags",
     )
     if args.sources:
-        jobs = jobs.filter(F.col("source").isin([s.strip() for s in args.sources.split(",") if s.strip()]))
+        jobs = jobs.filter(
+            F.col("source").isin(
+                [s.strip() for s in args.sources.split(",") if s.strip()]
+            )
+        )
     else:
         jobs = jobs.filter(F.col("source") != "synthetic")
     changed = bool(args.changed_since)
     if changed:
-        jobs = jobs.filter(F.col("updated_ts") >= F.to_timestamp(F.lit(args.changed_since)))
+        jobs = jobs.filter(
+            F.col("updated_ts") >= F.to_timestamp(F.lit(args.changed_since))
+        )
     n_parts = args.partitions or 4 * spark.sparkContext.defaultParallelism
     # chia đều theo job_uid (băm) để các worker Python có lượng việc như nhau; cache vì đọc hai lần (kỹ năng, đãi ngộ)
     jobs = jobs.repartition(n_parts, "job_uid").cache()
     n_jobs = jobs.count()
-    log.info("%s tin cần xử lý (%s phần, %s), thư viện WM @ %s", n_jobs, n_parts, "tăng dần" if changed else "toàn bộ", wm_ref())
+    log.info(
+        "%s tin cần xử lý (%s phần, %s), thư viện WM @ %s",
+        n_jobs,
+        n_parts,
+        "tăng dần" if changed else "toàn bộ",
+        wm_ref(),
+    )
     if changed:
         jobs.select("job_uid").createOrReplaceTempView("enrich_changed")
     if n_jobs == 0:
@@ -221,12 +287,16 @@ def main(argv: list[str] | None = None) -> None:
     )
     write(spark, skills, SKILLS, changed)
     t1 = time.monotonic()
-    benefits = jobs.select("job_uid", "benefits").mapInPandas(_benefits_partition(version, run_id), BENEFITS_SCHEMA)
+    benefits = jobs.select("job_uid", "benefits").mapInPandas(
+        _benefits_partition(version, run_id), BENEFITS_SCHEMA
+    )
     write(spark, benefits, BENEFITS, changed)
     t2 = time.monotonic()
 
     def count(table: str) -> tuple[int, int]:
-        r = spark.sql(f"SELECT count(*), count(DISTINCT job_uid) FROM {table} WHERE run_id = '{run_id}'").first()
+        r = spark.sql(
+            f"SELECT count(*), count(DISTINCT job_uid) FROM {table} WHERE run_id = '{run_id}'"
+        ).first()
         return int(r[0]), int(r[1])
 
     s_rows, s_jobs = count(SKILLS)

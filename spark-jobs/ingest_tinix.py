@@ -65,7 +65,9 @@ def mask_pii(text: str | None) -> str | None:
 
 
 def _blank(value) -> str | None:
-    if value is None or (isinstance(value, float) and value != value):  # None hoặc NaN của pandas
+    if value is None or (
+        isinstance(value, float) and value != value
+    ):  # None hoặc NaN của pandas
         return None
     s = str(value).strip()
     return s or None
@@ -111,7 +113,9 @@ def to_message(row: dict, crawl_ts: str | None = None) -> dict:
         "requirements": mask_pii(_blank(row.get("requirements"))),
         "benefits": mask_pii(_blank(row.get("benefits"))),
     }
-    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
     return {
         "schema_version": "job_posting.v1",
         "source": SOURCE,
@@ -126,7 +130,7 @@ def to_message(row: dict, crawl_ts: str | None = None) -> dict:
 
 
 def parse_years(value: str) -> tuple[int, ...]:
-    """"2022-2025" hoặc "2026" hoặc "2024,2026" → tuple năm."""
+    """ "2022-2025" hoặc "2026" hoặc "2024,2026" → tuple năm."""
     out: list[int] = []
     for part in value.split(","):
         part = part.strip()
@@ -170,18 +174,27 @@ def load_bronze(spark, input_uri: str, years: Iterable[int], limit: int = 0) -> 
     if missing:
         raise ValueError(f"Parquet thiếu cột {missing} – không phải Tinix?")
     years = list(years)
-    rows = src.select(*COLUMNS).filter(F.col("year").isin(years)).filter(F.trim("job_title") != "")
+    rows = (
+        src.select(*COLUMNS)
+        .filter(F.col("year").isin(years))
+        .filter(F.trim("job_title") != "")
+    )
     if limit:
         rows = rows.limit(limit)
     kafka_like = rows.mapInPandas(
-        _messages_udf, "topic string, partition int, offset long, key binary, value binary"
+        _messages_udf,
+        "topic string, partition int, offset long, key binary, value binary",
     )
     staged = bronze_jobs.to_bronze(kafka_like).cache()  # đọc hai lần: đếm lỗi + ghi
     n_bad = staged.filter(~F.col("_valid")).count()
     good = staged.filter(F.col("_valid")).select(*bronze_jobs.BRONZE_COLUMNS)
     spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {bronze_jobs.CATALOG}.bronze")
     spark.sql(bronze_jobs.DDL)
-    before = spark.table(bronze_jobs.TABLE).filter(F.col("kafka_topic") == BACKFILL_TOPIC).count()
+    before = (
+        spark.table(bronze_jobs.TABLE)
+        .filter(F.col("kafka_topic") == BACKFILL_TOPIC)
+        .count()
+    )
     good.createOrReplaceTempView("tinix_new")
     # khóa (kafka_topic, kafka_offset) = (backfill.tinix, id Tinix): chạy lại hay chạy thêm năm không sinh trùng
     spark.sql(
@@ -189,9 +202,18 @@ def load_bronze(spark, input_uri: str, years: Iterable[int], limit: int = 0) -> 
             ON t.kafka_topic = s.kafka_topic AND t.kafka_offset = s.kafka_offset
             WHEN NOT MATCHED THEN INSERT *"""
     )
-    after = spark.table(bronze_jobs.TABLE).filter(F.col("kafka_topic") == BACKFILL_TOPIC).count()
+    after = (
+        spark.table(bronze_jobs.TABLE)
+        .filter(F.col("kafka_topic") == BACKFILL_TOPIC)
+        .count()
+    )
     staged.unpersist()
-    return {"years": years, "invalid": n_bad, "inserted": after - before, "backfill_rows": after}
+    return {
+        "years": years,
+        "invalid": n_bad,
+        "inserted": after - before,
+        "backfill_rows": after,
+    }
 
 
 # ---------- đường luồng: Kafka ----------
@@ -208,12 +230,16 @@ def _open_parquet(input_uri: str):
         s3 = fs.S3FileSystem(
             endpoint_override=endpoint.split("://", 1)[-1],
             scheme=endpoint.split("://", 1)[0] if "://" in endpoint else "http",
-            access_key=os.environ.get("AWS_ACCESS_KEY_ID") or os.environ.get("JOBLENS_S3_ACCESS_KEY_ID"),
-            secret_key=os.environ.get("AWS_SECRET_ACCESS_KEY") or os.environ.get("JOBLENS_S3_SECRET_ACCESS_KEY"),
+            access_key=os.environ.get("AWS_ACCESS_KEY_ID")
+            or os.environ.get("JOBLENS_S3_ACCESS_KEY_ID"),
+            secret_key=os.environ.get("AWS_SECRET_ACCESS_KEY")
+            or os.environ.get("JOBLENS_S3_SECRET_ACCESS_KEY"),
             region=os.environ.get("JOBLENS_S3_REGION", "us-east-1"),
             force_virtual_addressing=False,
         )
-        return ds.dataset(input_uri.removeprefix("s3://").rstrip("/"), format="parquet", filesystem=s3)
+        return ds.dataset(
+            input_uri.removeprefix("s3://").rstrip("/"), format="parquet", filesystem=s3
+        )
     return ds.dataset(input_uri, format="parquet")
 
 
@@ -230,16 +256,32 @@ def read_live(input_uri: str, years: Iterable[int], limit: int = 0) -> list[dict
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(description="Nạp Tinix vào bronze (đường lô) hoặc replay vào Kafka (đường luồng)")
-    p.add_argument("--input", default=DEFAULT_INPUT, help="parquet Tinix: s3://… (file hoặc thư mục) hoặc cục bộ")
+    p = argparse.ArgumentParser(
+        description="Nạp Tinix vào bronze (đường lô) hoặc replay vào Kafka (đường luồng)"
+    )
+    p.add_argument(
+        "--input",
+        default=DEFAULT_INPUT,
+        help="parquet Tinix: s3://… (file hoặc thư mục) hoặc cục bộ",
+    )
     p.add_argument("--sink", choices=["bronze", "kafka"], default="bronze")
-    p.add_argument("--years", default="", help="ví dụ 2022-2025 hoặc 2026; mặc định bronze 2022-2025, kafka 2026")
+    p.add_argument(
+        "--years",
+        default="",
+        help="ví dụ 2022-2025 hoặc 2026; mặc định bronze 2022-2025, kafka 2026",
+    )
     p.add_argument("--limit", type=int, default=0, help="chỉ lấy N tin (0 = tất cả)")
     p.add_argument("--rate", type=float, default=50.0, help="Kafka: số tin/giây")
     p.add_argument("--batch", type=int, default=500, help="Kafka: số tin mỗi lần gửi")
     args = p.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    years = parse_years(args.years) if args.years else (HISTORY_YEARS if args.sink == "bronze" else LIVE_YEARS)
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    years = (
+        parse_years(args.years)
+        if args.years
+        else (HISTORY_YEARS if args.sink == "bronze" else LIVE_YEARS)
+    )
 
     if args.sink == "kafka":
         import vietjobs  # dùng chung producer idempotent, giữ tốc độ, event time = lúc gửi
@@ -249,7 +291,11 @@ def main(argv: list[str] | None = None) -> None:
         msgs = [to_message(r, now) for r in rows]
         log.info("đọc %s tin Tinix năm %s từ %s", len(msgs), list(years), args.input)
         vietjobs.replay_to_kafka(
-            msgs, os.environ["JOBLENS_KAFKA_BOOTSTRAP"], args.rate, args.batch, topic=REPLAY_TOPIC
+            msgs,
+            os.environ["JOBLENS_KAFKA_BOOTSTRAP"],
+            args.rate,
+            args.batch,
+            topic=REPLAY_TOPIC,
         )
         return
 

@@ -23,6 +23,9 @@ def columns(name: str) -> list[tuple[str, str, bool]]:
     return out
 
 
+BD_WRITES = {"silver.job_skills", "silver.job_benefits"}
+
+
 @pytest.mark.parametrize("name", sorted(M.TABLES))
 def test_ddl_matches_contract(name):
     try:
@@ -36,9 +39,14 @@ def test_ddl_matches_contract(name):
     ]
     assert columns(name) == expected
     assert [M.TABLES[name][1]] == c["partition_spec"]
-    assert (
-        c["writer_repo"] == "Web-mining-joblens"
-    )  # bảng của WM: repo này chỉ tạo, không ghi
+    # từ contract 0.2.0 (WM gỡ image batch, 06/12/2026) job_skills, job_benefits do enrich_jobs của repo này ghi;
+    # review_aspects, job_dedup vẫn của WM – repo này chỉ tạo bảng
+    owner = (
+        "Big-Data-Storage-and-Processing-joblens"
+        if name in BD_WRITES
+        else "Web-mining-joblens"
+    )
+    assert c["writer_repo"] == owner
 
 
 def test_ddl_is_idempotent_create():

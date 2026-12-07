@@ -33,7 +33,16 @@ def con():
     for year, n, n_py in ((2024, 100, 40), (2025, 100, 70)):
         for i in range(n):
             uid = f"t{year}-{i}"
-            jobs.append((uid, "tinix", None, f"{year}-01-01 00:00:00+00", "IT", "Bảo hiểm đầy đủ" if i < 50 else ""))
+            jobs.append(
+                (
+                    uid,
+                    "tinix",
+                    None,
+                    f"{year}-01-01 00:00:00+00",
+                    "IT",
+                    "Bảo hiểm đầy đủ" if i < 50 else "",
+                )
+            )
             if i < n_py:
                 skills.append((uid, "joblens:python"))
             if i < 50:
@@ -51,11 +60,17 @@ def con():
         "first_seen_ts TIMESTAMPTZ, category_source VARCHAR, benefits VARCHAR)"
     )
     c.executemany("INSERT INTO silver.job_postings VALUES (?, ?, ?, ?, ?, ?)", jobs)
-    c.execute("CREATE TABLE silver.job_skills (job_uid VARCHAR, skill_id VARCHAR, surface_form VARCHAR)")
+    c.execute(
+        "CREATE TABLE silver.job_skills (job_uid VARCHAR, skill_id VARCHAR, surface_form VARCHAR)"
+    )
     c.executemany("INSERT INTO silver.job_skills VALUES (?, ?, 'x')", skills)
-    c.execute("CREATE TABLE silver.job_benefits (job_uid VARCHAR, benefit_group VARCHAR, sentence_index INT)")
+    c.execute(
+        "CREATE TABLE silver.job_benefits (job_uid VARCHAR, benefit_group VARCHAR, sentence_index INT)"
+    )
     c.executemany("INSERT INTO silver.job_benefits VALUES (?, ?, ?)", benefits)
-    c.execute("CREATE TABLE gold.dim_skill AS SELECT 'joblens:python' AS skill_id, 'Python' AS label")
+    c.execute(
+        "CREATE TABLE gold.dim_skill AS SELECT 'joblens:python' AS skill_id, 'Python' AS label"
+    )
     for m in ("mart_skill_demand_yearly", "mart_benefit_share_yearly"):
         c.execute(f"CREATE TABLE gold.{m} AS {render(m)}")
     yield c
@@ -73,7 +88,11 @@ def test_skill_share_wilson_and_significant_rise(con):
         "FROM gold.mart_skill_demand_yearly WHERE year = 2025 AND skill_id = 'joblens:python' AND category_source = 'IT'",
     )
     lo, hi = wilson(70, 100)
-    assert r[:3] == (70, 100, 0.7) and r[3] == pytest.approx(lo) and r[4] == pytest.approx(hi)
+    assert (
+        r[:3] == (70, 100, 0.7)
+        and r[3] == pytest.approx(lo)
+        and r[4] == pytest.approx(hi)
+    )
     assert r[5] == pytest.approx(30.0) and r[6] is True and r[7] == "Python"
 
 
@@ -92,7 +111,12 @@ def test_first_year_has_no_change_and_new_skill_compares_with_zero(con):
     # 1/100 so với 0/100: chênh 1 điểm % nhưng khoảng tin cậy chứa 0 → không gọi là tăng; nhãn lùi về skill_id
     assert go == (1, pytest.approx(1.0), False, "joblens:go")
     # năm không có tin (2023, 2026) không có dòng
-    assert row(con, "SELECT count(*) FROM gold.mart_skill_demand_yearly WHERE year = 2026")[0] == 0
+    assert (
+        row(
+            con, "SELECT count(*) FROM gold.mart_skill_demand_yearly WHERE year = 2026"
+        )[0]
+        == 0
+    )
 
 
 def test_all_row_sums_categories_and_skips_synthetic(con):
@@ -102,7 +126,13 @@ def test_all_row_sums_categories_and_skips_synthetic(con):
         "WHERE year = 2025 AND skill_id = 'joblens:python' AND category_source = 'ALL'",
     )
     assert r == (71, 110)
-    assert row(con, "SELECT count(*) FROM gold.mart_skill_demand_yearly WHERE job_count <= 0")[0] == 0
+    assert (
+        row(
+            con,
+            "SELECT count(*) FROM gold.mart_skill_demand_yearly WHERE job_count <= 0",
+        )[0]
+        == 0
+    )
 
 
 def test_benefit_share_counts_jobs_once_over_jobs_with_benefits_text(con):
@@ -113,4 +143,10 @@ def test_benefit_share_counts_jobs_once_over_jobs_with_benefits_text(con):
     )
     # 50 tin có câu bảo hiểm (mỗi tin hai câu) / 50 tin có trường quyền lợi → 1,0; tin rỗng không vào mẫu số
     assert r == (50, 50, 1.0)
-    assert row(con, "SELECT count(*) FROM gold.mart_benefit_share_yearly WHERE category_source = 'Kế toán'")[0] == 0
+    assert (
+        row(
+            con,
+            "SELECT count(*) FROM gold.mart_benefit_share_yearly WHERE category_source = 'Kế toán'",
+        )[0]
+        == 0
+    )

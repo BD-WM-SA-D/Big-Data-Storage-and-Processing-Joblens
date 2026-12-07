@@ -33,11 +33,18 @@ ROW = {
 
 def test_message_fields_and_year_start_crawl_ts():
     m = tinix.to_message(ROW)
-    assert m["source"] == "tinix" and m["source_job_id"] == "123456" and m["url"] is None
-    assert m["crawl_ts"] == "2024-01-01T00:00:00Z"  # Tinix chỉ có năm: đường lô lấy đầu năm
+    assert (
+        m["source"] == "tinix" and m["source_job_id"] == "123456" and m["url"] is None
+    )
+    assert (
+        m["crawl_ts"] == "2024-01-01T00:00:00Z"
+    )  # Tinix chỉ có năm: đường lô lấy đầu năm
     p = m["payload"]
     assert p["title"] == "Nhân viên Kế toán tổng hợp" and p["category"] == "Kế toán"
-    assert p["locations"] == ["Tầng 5, 12 Duy Tân, Cầu Giấy, Hà Nội", "Quận 1, Hồ Chí Minh"]
+    assert p["locations"] == [
+        "Tầng 5, 12 Duy Tân, Cầu Giấy, Hà Nội",
+        "Quận 1, Hồ Chí Minh",
+    ]
     assert p["date_posted"] is None and p["skill_tags"] == []
     # job_uid khớp với WM: sha1("tinix:<id>")
     assert job_uid("tinix", m["source_job_id"]) == job_uid("tinix", "123456")
@@ -47,15 +54,18 @@ def test_pii_masked_salary_untouched():
     p = tinix.to_message(ROW)["payload"]
     assert "0912" not in p["description"] and "@" not in p["description"]
     assert "<PHONE>" in p["description"] and "<EMAIL>" in p["description"]
-    assert tinix.mask_pii("Lương 8.000.000 - 10.000.000 VNĐ, 0 - 2 năm, hotline +84 28 3812 3456") == (
-        "Lương 8.000.000 - 10.000.000 VNĐ, 0 - 2 năm, hotline <PHONE>"
-    )
+    assert tinix.mask_pii(
+        "Lương 8.000.000 - 10.000.000 VNĐ, 0 - 2 năm, hotline +84 28 3812 3456"
+    ) == ("Lương 8.000.000 - 10.000.000 VNĐ, 0 - 2 năm, hotline <PHONE>")
 
 
 def test_content_hash_ignores_crawl_ts_and_live_ts():
     a = tinix.to_message(ROW)
     b = tinix.to_message(ROW, "2026-12-07T10:00:00Z")
-    assert a["content_hash"] == b["content_hash"] and b["crawl_ts"] == "2026-12-07T10:00:00Z"
+    assert (
+        a["content_hash"] == b["content_hash"]
+        and b["crawl_ts"] == "2026-12-07T10:00:00Z"
+    )
 
 
 @pytest.mark.parametrize(
@@ -75,7 +85,9 @@ def test_parse_years():
 def test_message_valid_for_contract_and_normalizes():
     schema = load_schema("job_posting.v1")
     if "tinix" not in schema["properties"]["source"]["enum"]:
-        pytest.skip("joblens-contracts đã cài chưa có source = tinix (job_posting.v1 1.4.0 – PR joblens chưa merge)")
+        pytest.skip(
+            "joblens-contracts đã cài chưa có source = tinix (job_posting.v1 1.4.0 – PR joblens chưa merge)"
+        )
     jsonschema = pytest.importorskip("jsonschema")
     msg = tinix.to_message(ROW)
     jsonschema.Draft202012Validator(schema).validate(msg)
@@ -88,7 +100,9 @@ def test_messages_udf_builds_kafka_like_rows():
     pd = pytest.importorskip("pandas")
     rows = [ROW, {**ROW, "id": 7, "year": 2025, "benefits": None}]
     out = list(tinix._messages_udf(iter([pd.DataFrame(rows)])))[0]
-    assert list(out["offset"]) == [123456, 7] and set(out["topic"]) == {"backfill.tinix"}
+    assert list(out["offset"]) == [123456, 7] and set(out["topic"]) == {
+        "backfill.tinix"
+    }
     assert out["key"][1] == b"7"
     m = json.loads(out["value"][1])
     assert m["crawl_ts"] == "2025-01-01T00:00:00Z" and m["payload"]["benefits"] is None
