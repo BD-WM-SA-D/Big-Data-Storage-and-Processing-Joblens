@@ -52,6 +52,20 @@ nguyên văn giữa các báo cáo).
   đã sửa để in mọi batch), nên tổng số dòng bị bỏ của cả lượt chưa đầy đủ.
 - **Điều rút ra:** watermark là đánh đổi giữa độ đầy đủ và kích thước state – phải chọn theo độ trễ thực tế của nguồn.
 
+### 1.5. Tinix ghi địa chỉ đầy đủ, GX chặn pipeline (2026-12-08, `eb06b53`)
+
+- **Vấn đề:** sau khi nạp ~560 nghìn tin Tinix, GX báo 15,43 % tin silver không có tỉnh (ngưỡng ≤ 10 %); riêng Tinix
+  chỉ 83,3 %. Xem 40 giá trị gốc nhiều nhất trong số tin thiếu: đều là địa chỉ công ty ("… - Phường Bến Nghé - Quận 1 -
+  TP. Hồ Chí Minh", "198 Hoàng Văn Thụ Phường 9 Phú Nhuận"). Bộ chuẩn hóa chỉ tách theo dấu phẩy và so khớp nguyên đoạn.
+- **Đã thử:** (a) hạ ngưỡng GX – che lỗi code thành "đặc điểm dữ liệu"; (b) ngưỡng riêng cho Tinix – như (a);
+  (c) tìm tên tỉnh ở bất kỳ đâu trong chuỗi – "Phường Hiệp Bình Phước" (Thủ Đức) thành tỉnh Bình Phước, "Hai Ba Trung
+  St., … HCMC" thành Hà Nội.
+- **Giải pháp:** `normalize.address_location`: khi cách cũ không ra tỉnh, tách thêm theo gạch có khoảng trắng, xét
+  từ phải sang trái (địa chỉ Việt Nam ghi từ nhỏ đến lớn), nhận cụm từ cuối đoạn chỉ khi đứng sau từ chỉ cấp hành chính
+  hoặc số; Q./Dist./District → quận. 12 ca kiểm thử lấy từ địa chỉ thật. Kết quả: Tinix 83,3 % → 95,6 %, GX 15/15.
+- **Điều rút ra:** cổng chất lượng hỏng thì xem dữ liệu gốc trước khi quyết định sửa ngưỡng hay sửa code; nguồn mới
+  có định dạng mới – quy tắc đúng với nguồn cũ có thể sai hẳn với nguồn mới.
+
 ## 2. Xử lý dữ liệu với Spark (tối ưu job, bộ nhớ, partition)
 
 ### 2.1. Image Spark dùng Python 3.10, máy dev dùng 3.12
@@ -75,6 +89,21 @@ nguyên văn giữa các báo cáo).
 - **Vấn đề:** mỗi job Spark cluster mode cần driver + executor (~1,4 GB mỗi pod với 1 GB heap + overhead 40% cho PySpark).
 - **Giải pháp:** profile `lite` chạy local mode (`EXECUTORS=0`, một pod) cho máy 8 GB; DAG xếp các task Spark tuần tự.
 - **Điều rút ra:** overhead bộ nhớ của PySpark (tiến trình Python cạnh JVM) đáng kể – phải tính vào khi đặt limit pod.
+
+### 2.4. OOMKilled vì bộ nhớ ngoài heap, không phải heap (2026-12-08, `83f079f`, `055b4a8`)
+
+- **Vấn đề:** nạp Tinix năm 2025 (160.382 tin) và chạy `silver_job_postings` trên ~600 nghìn tin: pod executor bị
+  `OOMKilled` (exit 137) ba lần liên tiếp → Spark dừng job ("Max number of executor failures (3)", driver exit 11).
+  Năm 2022–2024 (≤ 159 nghìn tin) chạy được với cùng cấu hình.
+- **Đã thử:** (a) `.cache()` → `persist(DISK_ONLY)` – sửa được bước nạp, chưa đủ cho silver; (b) chia phần bronze mới
+  thành nhóm job_uid (`--chunks 8`) – vẫn chết ngay nhóm đầu, tức vấn đề không ở lượng dữ liệu mỗi lần; (c) tăng heap
+  `EXECUTOR_MEMORY=2g` – không giúp vì K8s giết pod theo tổng bộ nhớ container, Java chưa báo OutOfMemoryError.
+- **Giải pháp:** phần tràn là bộ nhớ **ngoài heap**: worker Python của UDF chuẩn hóa / mapInPandas và bộ đệm giải nén
+  Parquet. Giảm heap, tăng `spark.executor.memoryOverhead`: 1536m + 1536m cho job JVM/UDF, 1g + 2g cho `enrich_jobs`
+  (gần như toàn Python); driver chỉ 1g (chỉ điều phối). Tổng pod vẫn ~3 GB, vừa 4,7 GB RAM trống. Đưa vào DAG
+  (`HEAVY_MEMORY`, `PYTHON_HEAVY_MEMORY` trong `airflow/dags/joblens_spark.py`).
+- **Điều rút ra:** `OOMKilled` (exit 137) khác `java.lang.OutOfMemoryError`: cái đầu là giới hạn container, thường do
+  Python/native. Đọc lý do chết trước khi tăng bộ nhớ, và chia bộ nhớ theo loại việc của job.
 
 ## 3. Xử lý luồng (exactly-once, cửa sổ, state, phục hồi)
 
@@ -116,6 +145,16 @@ nguyên văn giữa các báo cáo).
 - **Điều rút ra:** exactly-once là tính chất của cả đường đi, không của từng thành phần: nguồn phát lại được +
   checkpoint + sink idempotent theo batch. Phải thử bằng cách làm sập đúng chỗ, không suy ra từ tài liệu.
 
+### 3.5. Kafka giữ dữ liệu khi job đọc chưa chạy (2026-12-08)
+
+- **Vấn đề:** replay 46.727 tin Tinix 2026 vào `jobs.raw.tinix.v1` xong mới phát hiện job streaming `bronze_jobs`
+  chưa được bật – bronze không có dòng nào của đường luồng.
+- **Đã thử:** (a) replay lại – gửi trùng vào topic; (b) bật streaming liên tục rồi đợi.
+- **Giải pháp:** dữ liệu vẫn nằm trong topic (giữ 7 ngày); chạy `bronze_jobs --once` – đọc từ offset chưa xử lý, ghi
+  hết rồi tự dừng. Kết quả: `<cần đo: số dòng jobs.raw.tinix.v1 trong bronze, rows = ids>`.
+- **Điều rút ra:** Kafka tách nơi gửi và nơi đọc – hai bên không cần chạy cùng lúc; retention của topic là cửa sổ
+  để phục hồi khi phía đọc dừng.
+
 ## 4. Lưu trữ (định dạng, phân vùng, nén, dữ liệu nóng/lạnh)
 
 ### 4.1. File nhỏ do streaming
@@ -132,6 +171,19 @@ nguyên văn giữa các báo cáo).
   `TIMESTAMP` (Spark parse khi nạp), chỉ trong message Kafka mới là chuỗi.
 - **Giải pháp:** dùng thẳng cột; mốc thời gian dạng chuỗi của script mới cần parse.
 - **Điều rút ra:** đọc contract bảng (`joblens/schemas/tables/bronze/jobs_raw.yaml`) thay vì đoán theo message.
+
+### 4.3. UPDATE toàn bảng trên merge-on-read làm Trino OOM khi đọc (2026-12-08, `eb06b53`)
+
+- **Vấn đề:** sau khi nạp Tinix, truy vấn đếm đơn giản trên `silver.job_postings` làm Trino bị giết (exit 137).
+  Job silver MERGE tin mới với `is_active = true` rồi UPDATE tin cũ thành false – với tin 2022–2025 là toàn bộ bảng.
+  Bảng đặt `write.update.mode = merge-on-read` nên UPDATE ghi một dòng xóa cho mỗi tin (~560 nghìn) cộng bản mới.
+- **Đã thử:** (a) chuyển bảng sang copy-on-write – mỗi micro-batch nhỏ phải ghi lại cả file; (b) tăng bộ nhớ Trino –
+  máy không dư.
+- **Giải pháp:** compaction (`maintenance_iceberg`) áp các dòng xóa vào file dữ liệu ngay; sửa job tính `is_active`
+  trong lúc MERGE (`build_updates(stale_days=…)`) để nạp lớn không sinh UPDATE toàn bảng. Bảo trì thêm
+  `silver.job_skills`, `silver.job_benefits` vì `enrich_jobs` ghi tăng dần bằng DELETE + append.
+- **Điều rút ra:** merge-on-read rẻ khi ghi nhưng chuyển chi phí sang lúc đọc; thao tác chạm cả bảng phải đi kèm
+  compaction, hoặc tránh ngay từ thiết kế.
 
 ## 5. Tích hợp hệ thống (khám phá dịch vụ, xử lý lỗi, …)
 
@@ -176,6 +228,18 @@ nguyên văn giữa các báo cáo).
 - **Điều rút ra:** ghép qua hợp đồng (schema, bảng, commit ghim) chứ không qua mã của nhau làm việc đổi hướng chỉ tốn
   một ngày: đổi bên ghi trong contract, không đổi cột nào, gold và app không phải sửa.
 
+### 5.5. Template Airflow hỏng vì bị bọc nháy shell trước khi render (2026-12-09, `a4b3b21`)
+
+- **Vấn đề:** lần chạy DAG đầu tiên sau khi nạp Tinix, `enrich_jobs` hỏng ngay:
+  `CAST_INVALID_INPUT '""' → TIMESTAMP`. Log task còn cho thấy Airflow vẫn chạy image Spark cũ (`0.1.0-34476a0`).
+- **Đã thử:** (a) sửa trong `enrich_jobs` để bỏ qua `""` – che lỗi ở nơi khác; (b) xem lệnh bash thật trong mô tả pod.
+- **Giải pháp:** `spark_submit_script` bọc tham số bằng `shlex.quote` **trước** khi Airflow render Jinja, nên nháy đơn
+  trong template (`'' if …`) bị biến thành `'"'"'` và chuỗi rỗng ra thành hai ký tự `""`. Template chỉ dùng nháy kép;
+  kiểm thử render như Airflow (`StrictUndefined`) rồi cho bash đọc tham số. Image cũ: Variable `joblens_spark_image`
+  chỉ cập nhật khi chạy lại `deploy/airflow/install.sh` – thêm vào quy trình sau mỗi lần sửa code Spark.
+- **Điều rút ra:** khi hai lớp xử lý chuỗi chồng nhau (template + shell), kiểm thử kết quả cuối cùng mà chương trình
+  nhận được, không kiểm từng lớp riêng.
+
 ## 6. Tối ưu hiệu năng (cache, truy vấn, cấp phát tài nguyên, nút thắt)
 
 ### 6.0. Trino khởi động lại giữa lần dbt build (2026-10-23 01:47)
@@ -201,6 +265,21 @@ nguyên văn giữa các báo cáo).
   plan (`plan_checks.broadcast_join`).
 - **Điều rút ra:** bảng nhỏ + khóa lệch → broadcast; hai bảng lớn → sort-merge (AQE tách partition lệch).
 
+### 6.3. dbt gold vượt bộ nhớ Trino: CTE không được lưu tạm (2026-12-09)
+
+- **Vấn đề:** `dbt_build_gold` hỏng hai lần với Tinix. Lần 1: Trino "Connection refused" giữa `dim_company` (dbt chạy
+  song song `spark_analytics`). Lần 2: `mart_benefit_share_yearly` vượt 600 MB/node (HashAggregation 346 MB +
+  HashBuilder 132 MB), sau đó Trino ngừng phản hồi. `dim_company` lần 2 xong (105.481 dòng, 14,9 s).
+- **Đã thử:** (a) tăng `query.maxMemoryPerNode` – heap Trino 1400M, tăng thêm thì container dễ bị giết; (b) chạy DAG
+  tuần tự – cần nhưng chưa đủ.
+- **Giải pháp:** DAG tuần tự (`enrich → dbt → spark_analytics → maintenance`). Trino không lưu tạm CTE: mart theo năm
+  dùng phần đếm 3–6 lần (grid, wilson, năm trước) nên phép nối silver × kỹ năng/đãi ngộ chạy lại từng ấy lần cùng
+  lúc, và bỏ trùng sau khi nối 3,28 triệu dòng. Tách bảng trung gian `staging.int_skill_job_counts`,
+  `staging.int_benefit_job_counts`: bỏ trùng (job_uid, nhóm) trước khi nối, nối một lần; mart chỉ đọc bảng nhỏ.
+  Kết quả: `<cần đo: thời gian dbt_build_gold, PASS/ERROR>`.
+- **Điều rút ra:** trên engine không materialize CTE, CTE dùng nhiều lần là truy vấn chạy nhiều lần; với dữ liệu lớn,
+  tách phần nặng thành bảng trung gian. Bỏ trùng trước khi nối để bảng băm nhỏ.
+
 ## 7. Giám sát và gỡ lỗi (metrics, cảnh báo, log, tìm nguyên nhân gốc)
 
 ### 7.1. Script thí nghiệm thoát im lặng (2026-10-23)
@@ -216,6 +295,17 @@ nguyên văn giữa các báo cáo).
 - **Vấn đề:** "Could not read served logs … Read timed out" khi scheduler bận.
 - **Giải pháp:** đọc trực tiếp: `kubectl logs` pod task (pod lỗi được giữ lại), hoặc file log trong pod scheduler.
 - **Điều rút ra:** biết đường dẫn log ở mọi tầng (pod, file, giao diện); giao diện chỉ là một cách xem.
+
+### 7.3. spark-submit cluster mode báo xong khi job đã lỗi (2026-12-08, `6275679`)
+
+- **Vấn đề:** lần đầu nạp Tinix, `submit.sh` in "finished" nhưng bronze không có dòng nào; log driver có
+  `ClassNotFoundException S3AFileSystem` (image không có Hadoop S3A, chỉ Iceberg S3FileIO).
+- **Đã thử:** (a) thêm hadoop-aws vào image – image nặng thêm, lệch phiên bản Hadoop; (b) đọc log driver bằng tay
+  sau mỗi lần chạy.
+- **Giải pháp:** đọc parquet theo row group bằng pyarrow S3FileSystem trong `mapInPandas`; `submit.sh` lấy trạng thái
+  pod driver sau khi spark-submit trả về, in các dòng lỗi và thoát mã 1 nếu khác `Succeeded`.
+- **Điều rút ra:** ở cluster mode, mã thoát của spark-submit chỉ nói việc nộp job thành công; kết quả thật nằm ở pod
+  driver – script phải kiểm nó.
 
 ## 8. Mở rộng (ngang vs dọc, tự động, dự trù tài nguyên, chi phí)
 
@@ -256,6 +346,17 @@ nguyên văn giữa các báo cáo).
   của mỗi review. Lượt sau: 288 message → 144 review → 1.085 dòng, 0 dòng trùng, 11/11 task xanh.
 - **Điều rút ra:** test khóa (`unique_combination`) trên bảng nguồn của nhóm khác là hợp đồng được thực thi; đặt nó ở
   ranh giới giữa hai nhóm, trước tầng gold.
+
+### 9.4. Chạy lại một nguồn đã xóa kết quả của nguồn khác (2026-12-08, `a4b3b21`)
+
+- **Vấn đề:** chạy `enrich_jobs --sources tinix` (không `--changed-since`) để tính kỹ năng cho Tinix. Chế độ "toàn bộ"
+  ghi bằng `overwrite(True)` – thay cả bảng, nên kỹ năng và đãi ngộ của VietJobs, TopCV, ITviec bị xóa.
+- **Đã thử:** (a) chạy lại không `--sources` – sửa được dữ liệu nhưng lỗi còn đó; (b) overwrite theo điều kiện cột
+  `source` – bảng kỹ năng không có cột nguồn.
+- **Giải pháp:** chỉ thay cả bảng khi không có `--changed-since` VÀ không có `--sources`; còn lại xóa đúng các
+  `job_uid` vừa xử lý rồi ghi thêm. Kiểm thử chế độ ghi; chạy lại toàn bộ để khôi phục.
+- **Điều rút ra:** tham số lọc đầu vào phải giới hạn cả phạm vi ghi; kiểm thử các tổ hợp tham số, không chỉ từng
+  tham số riêng.
 
 ## 10. Bảo mật và quản trị (truy cập, mã hóa, nhật ký, tuân thủ)
 
@@ -308,3 +409,13 @@ nguyên văn giữa các báo cáo).
   `<cần đo>` (số dòng trước/sau, thời gian rollback).
 - **Điều rút ra:** định dạng bảng có snapshot cho "sao lưu" miễn phí trong cửa sổ giữ snapshot; vì vậy
   `expire_snapshots` (bảo trì) phải giữ đủ lâu để kịp phát hiện lỗi.
+
+### 11.5. SeaweedFS khởi động lại giữa lúc nạp lớn (2026-12-08, `f894d65`)
+
+- **Vấn đề:** lần nạp Tinix thứ hai hỏng sau 14 phút: SeaweedFS bị liveness probe khởi động lại, node có lúc
+  NotReady. Lúc đó có nhiều driver nạp chạy song song và DAG Airflow chạy theo giờ.
+- **Đã thử:** (a) nới liveness probe – che quá tải; (b) chỉ thử lại – lần sau quá tải tiếp.
+- **Giải pháp:** client S3 thử lại tới 10 lần (`AwsStandardS3RetryStrategy`); tắt Airflow khi nạp lớn
+  (`demo-mode.sh streaming`), xóa driver thừa, nạp từng năm một. 2022–2025 vào bronze đủ 560.131 tin, không trùng.
+- **Điều rút ra:** trên một máy, các thành phần tranh cùng RAM/đĩa – lập lịch việc nặng tuần tự; thử lại phía client
+  giúp qua lỗi tạm thời nhưng không thay được việc giảm tải.
