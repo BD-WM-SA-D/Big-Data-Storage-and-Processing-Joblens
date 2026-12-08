@@ -120,7 +120,10 @@ log = logging.getLogger("silver_job_postings")
 
 
 def build_updates(
-    bronze: DataFrame, now: datetime | None = None, normalizer=None
+    bronze: DataFrame,
+    now: datetime | None = None,
+    normalizer=None,
+    stale_days: int | None = None,
 ) -> DataFrame:
     """Dòng bronze → một dòng silver cho mỗi job_uid (bản crawl mới nhất), đúng thứ tự cột SILVER_COLUMNS."""
     now_col = F.lit(now).cast("timestamp") if now else F.current_timestamp()
@@ -175,7 +178,23 @@ def build_updates(
         "n.benefits",
         "first_seen_ts",
         "last_seen_ts",
-        F.lit(True).alias("is_active"),
+        # stale_days: tính sẵn is_active (quá hạn nộp hoặc lâu không thấy lại → false) ngay khi MERGE. Nạp lịch sử
+        # (Tinix 2022–2025) nhờ vậy ghi đúng một lần; trước đây MERGE ghi true rồi UPDATE sau đó ghi lại toàn bộ
+        # bảng (merge-on-read → một file xóa cho mỗi dòng, Trino đọc bảng bị OOM). UPDATE trong main giữ cho tin cũ.
+        (
+            F.lit(True)
+            if stale_days is None
+            else (
+                (
+                    F.col("last_seen_ts")
+                    >= now_col - F.expr(f"INTERVAL {int(stale_days)} DAYS")
+                )
+                & (
+                    F.col("n.deadline").isNull()
+                    | (F.col("n.deadline") >= F.to_date(now_col))
+                )
+            )
+        ).alias("is_active"),
         "content_hash",
         "raw_html_uri",
         now_col.alias("updated_ts"),
@@ -204,12 +223,14 @@ def chunk(bronze: DataFrame, chunks: int, i: int) -> DataFrame:
     )
 
 
-def merge_chunk(spark: SparkSession, bronze: DataFrame):
+def merge_chunk(spark: SparkSession, bronze: DataFrame, stale_days: int | None = None):
     """MERGE một phần bronze vào silver; trả (số tin, thống kê thiếu trường)."""
     from pyspark import StorageLevel
 
     # Giữ trên đĩa: đọc ba lần (đếm, MERGE, thống kê) mà một năm Tinix không vừa RAM executor (bài học bulk load 2025)
-    updates = build_updates(bronze).persist(StorageLevel.DISK_ONLY)
+    updates = build_updates(bronze, stale_days=stale_days).persist(
+        StorageLevel.DISK_ONLY
+    )
     n = updates.count()
     updates.createOrReplaceTempView("silver_updates")
     spark.sql(MERGE_SQL)
@@ -286,7 +307,9 @@ def main(argv: list[str] | None = None) -> None:
         # nhóm. Mốc bronze chỉ dời khi mọi nhóm xong; chạy lại sau lỗi thì MERGE lại nhóm đã xong – không sinh trùng.
         totals = {"n": 0, "no_location": 0, "salary_unparsed": 0, "no_level": 0}
         for i in range(args.chunks):
-            n, stats = merge_chunk(spark, chunk(bronze, args.chunks, i))
+            n, stats = merge_chunk(
+                spark, chunk(bronze, args.chunks, i), args.stale_days
+            )
             totals["n"] += n
             for k in ("no_location", "salary_unparsed", "no_level"):
                 totals[k] += stats[k] or 0

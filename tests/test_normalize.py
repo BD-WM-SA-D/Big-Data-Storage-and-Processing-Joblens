@@ -372,3 +372,36 @@ def test_experience_cap():
     assert N.parse_experience("99 năm") == (None, None)
     assert N.parse_experience("99 năm", robust=False) == (99.0, 99.0)
     assert N.parse_experience("3 năm") == (3.0, 3.0)
+
+
+@pytest.mark.parametrize(
+    "places,expected",
+    [
+        # địa chỉ đầy đủ của Tinix – tỉnh ở cuối, ngăn bằng " - " (mẫu lấy từ tin chưa ánh xạ được, 2026-12-08)
+        (
+            [
+                "Cụm công nghiệp Lai Xá - Xã Kim Chung - Huyện Hoài Đức - Thành phố Hà Nội"
+            ],
+            ["01"],
+        ),
+        (
+            ["Tầng 5, số 39 Lê Duẩn - Phường Bến Nghé - Quận 1 - TP. Hồ Chí Minh"],
+            ["79"],
+        ),
+        (["113 Trung Hòa- Cầu Giấy - Hà Nội"], ["01"]),
+        (["288 Bis Nguyễn Văn Cừ - P. An Hòa - Q. Ninh Kiều - TP. Cần Thơ"], ["92"]),
+        (["386 Điện Biên Phủ - Quận Thanh Khê - TP.Đà Nẵng"], ["48"]),
+        # chỉ có quận: tên quận sau số phường, viết tắt Q./Dist.
+        (["198 Hoàng Văn Thụ Phường 9 Phú Nhuận"], ["79"]),
+        (["281-283 Hoàng Diệu, P.6, Q.4"], ["79"]),
+        (["Sailing Tower, 111A Pasteur, Ben Nghe Ward, District 1"], ["79"]),
+        # xét từ phải sang: "Hai Ba Trung" (quận của Hà Nội) là tên đường ở TP.HCM
+        (["138 – 142 Hai Ba Trung St., Dakao Ward, Dist. 1, HCMC, Vietnam"], ["79"]),
+        # tên phường trùng tên tỉnh cũ không được nhận là tỉnh
+        (["Số 47, Đường 17, Khu phố 3, Phường Hiệp Bình Phước"], []),
+        (["Lầu 4, Cao ốc H3, 384 Hoàng Diệu, phường 6"], []),
+        (["Toàn khu vực"], []),
+    ],
+)
+def test_location_codes_from_full_address(places, expected):
+    assert N.location_codes(places) == expected

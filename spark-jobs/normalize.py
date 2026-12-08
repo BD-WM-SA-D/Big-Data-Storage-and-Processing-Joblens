@@ -196,6 +196,7 @@ def location_codes(
     out: list[str] = []
     for item in places:
         text = clean_text(item) if robust else item
+        found = False
         for part in re.split(r"[,;|/]", text or ""):
             key = place_key(part) if robust else _baseline_place_key(part)
             code = index.get(key)
@@ -209,7 +210,52 @@ def location_codes(
                 code = fuzzy_location(key, csv_path)
             if code and code not in out:
                 out.append(code)
+                found = True
+        if robust and not found:
+            code = address_location(text, csv_path)
+            if code and code not in out:
+                out.append(code)
     return out
+
+
+# Địa chỉ đầy đủ (Tinix: "Tầng 5, … - Phường Bến Nghé - Quận 1 - TP. Hồ Chí Minh"): tách theo dấu phẩy VÀ gạch có
+# khoảng trắng, xét từ phải sang trái (địa chỉ Việt Nam ghi từ nhỏ đến lớn – tỉnh ở cuối) và lấy tỉnh ĐẦU TIÊN tìm
+# thấy. Trong một đoạn, thử các cụm từ cuối ("… Phường 9 Phú Nhuận" → "phú nhuận") nhưng chỉ nhận khi đứng ngay sau
+# một từ chỉ cấp hành chính hoặc số: "Phường Hiệp Bình Phước" KHÔNG thành tỉnh Bình Phước. Không so khớp gần đúng.
+_ADDRESS_SPLIT = re.compile(r"[,;|/()]|\s[-–]|[-–]\s")
+_ADMIN_WORDS = {"quan", "huyen", "tp", "tinh", "tx", "pho"}
+_DISTRICT_WORDS = {"q": "quan", "dist": "quan", "district": "quan"}
+
+
+def _segment_location(segment: str, index: dict[str, str]) -> str | None:
+    words = [_DISTRICT_WORDS.get(w, w) for w in fold(segment).split()]
+    for k in range(min(len(words), 6), 0, -1):
+        cand = " ".join(words[-k:])
+        prev = words[-k - 1] if k < len(words) else None
+        if not (
+            prev is None
+            or prev in _ADMIN_WORDS
+            or prev.isdigit()
+            or words[-k] in _ADMIN_WORDS
+        ):
+            continue
+        key = place_key(cand)
+        code = index.get(key) if len(key) >= 4 or prev is None else None
+        if code is None and _DISTRICT_PREFIX.match(cand):
+            code = index.get(place_key(_DISTRICT_PREFIX.sub("", cand, count=1)))
+        if code:
+            return code
+    return None
+
+
+def address_location(text: str | None, csv_path: str | None = None) -> str | None:
+    """Mã tỉnh của một địa chỉ đầy đủ, hoặc None. Chỉ dùng khi cách tách thường không ra tỉnh nào."""
+    index = location_index(csv_path)
+    for segment in reversed(_ADDRESS_SPLIT.split(text or "")):
+        code = _segment_location(segment, index)
+        if code:
+            return code
+    return None
 
 
 def _baseline_place_key(text: str | None) -> str:

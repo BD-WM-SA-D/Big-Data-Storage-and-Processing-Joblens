@@ -185,3 +185,20 @@ def test_chunks_split_jobs_disjointly(spark):
 def test_cli_accepts_chunks():
     assert S.parse_args([]).chunks == 1
     assert S.parse_args(["--chunks", "8", "--full"]).chunks == 8
+
+
+def test_is_active_computed_at_merge_when_stale_days_given(spark):
+    """Nạp lịch sử: tin lâu không thấy lại hoặc quá hạn nộp ghi is_active = false ngay, không cần UPDATE sau MERGE."""
+    recs = fixtures()
+    old, fresh = json.loads(json.dumps(recs[0])), json.loads(json.dumps(recs[1]))
+    old["crawl_ts"] = "2022-01-01T00:00:00Z"
+    fresh["crawl_ts"] = "2026-10-18T00:00:00Z"
+    fresh["payload"]["deadline"] = None
+    out = {
+        r["job_uid"]: r["is_active"]
+        for r in S.build_updates(
+            bronze_df(spark, [old, fresh]), NOW, stale_days=7
+        ).collect()
+    }
+    assert out == {job_uid(old["source"], old["source_job_id"]): False,
+                   job_uid(fresh["source"], fresh["source_job_id"]): True}  # fmt: skip
