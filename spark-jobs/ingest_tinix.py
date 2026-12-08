@@ -190,7 +190,11 @@ def load_bronze(spark, input_uri: str, years: Iterable[int], limit: int = 0) -> 
         _read_messages(input_uri, years, limit),
         "topic string, partition int, offset long, key binary, value binary",
     )
-    staged = bronze_jobs.to_bronze(kafka_like).cache()  # đọc hai lần: đếm lỗi + ghi
+    # đọc hai lần (đếm lỗi + ghi) nên giữ lại, nhưng CHỈ trên đĩa: payload văn bản của một năm Tinix (~150 nghìn tin)
+    # giữ trong bộ nhớ làm executor 1 GiB bị OOMKilled (lần chạy 2025 ngày 08/12, exit 137 ba lần → job dừng)
+    from pyspark import StorageLevel
+
+    staged = bronze_jobs.to_bronze(kafka_like).persist(StorageLevel.DISK_ONLY)
     n_bad = staged.filter(~F.col("_valid")).count()
     good = staged.filter(F.col("_valid")).select(*bronze_jobs.BRONZE_COLUMNS)
     spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {bronze_jobs.CATALOG}.bronze")

@@ -6,7 +6,8 @@
 #   bash deploy/spark/submit.sh silver_job_postings    # bronze → silver.job_postings + snapshot
 #   DRIVER_MEMORY=2g bash deploy/spark/submit.sh vietjobs --sink bronze   # nạp VietJobs (đường A)
 # Tham số sau tên job được chuyển nguyên cho job. Biến môi trường tùy chọn: DRIVER_MEMORY, EXECUTOR_MEMORY,
-# EXECUTORS (mặc định 1g, 1g, 1), JOBLENS_USD_VND (tỷ giá quy đổi lương USD).
+# EXECUTORS (mặc định 1g, 1g, 1), EXECUTOR_OVERHEAD (bộ nhớ ngoài heap của executor – worker Python, Arrow,
+# shuffle; mặc định 512m, trước đây Spark tự đặt 384m), JOBLENS_USD_VND (tỷ giá quy đổi lương USD).
 #
 # EXECUTORS=0 (mặc định khi JOBLENS_PROFILE=lite): chạy local mode – một pod duy nhất (Job trong compute) chạy
 # spark-submit --master local[2], không có pod executor riêng → tiết kiệm ~0,7–1 GB RAM cho máy 8 GB. Mã job,
@@ -148,6 +149,7 @@ echo "==> spark-submit ${APP}"
   --conf spark.kubernetes.driver.volumes.persistentVolumeClaim.ckpt.mount.path=/checkpoints \
   --conf spark.executor.instances="${EXECUTORS:-1}" \
   --conf spark.driver.memory="${DRIVER_MEMORY:-1g}" --conf spark.executor.memory="${EXECUTOR_MEMORY:-1g}" \
+  --conf spark.executor.memoryOverhead="${EXECUTOR_OVERHEAD:-512m}" \
   --conf spark.kubernetes.driver.request.cores=250m --conf spark.kubernetes.executor.request.cores=250m \
   --conf spark.kubernetes.submission.waitAppCompletion=true \
   "${envconf[@]}" \
