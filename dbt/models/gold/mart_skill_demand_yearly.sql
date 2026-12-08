@@ -17,17 +17,12 @@ with jobs as (
     where p.source <> 'synthetic'
 ),
 
-job_skills as (
-    select distinct j.job_uid, j.year, j.category_source, s.skill_id
-    from jobs j
-    join {{ source('silver', 'job_skills') }} s on s.job_uid = j.job_uid
-),
-
+-- đếm theo (năm, ngành, kỹ năng) đã tính sẵn một lần ở staging.int_skill_job_counts (lý do: xem file đó);
+-- dòng 'ALL' = tổng các ngành (mỗi tin thuộc đúng một ngành)
 counts as (
-    select year, category_source, skill_id, count(*) as job_count
-    from job_skills group by year, category_source, skill_id
+    select year, category_source, skill_id, job_count from {{ ref('int_skill_job_counts') }}
     union all
-    select year, 'ALL', skill_id, count(*) from job_skills group by year, skill_id
+    select year, 'ALL', skill_id, sum(job_count) from {{ ref('int_skill_job_counts') }} group by year, skill_id
 ),
 
 totals as (

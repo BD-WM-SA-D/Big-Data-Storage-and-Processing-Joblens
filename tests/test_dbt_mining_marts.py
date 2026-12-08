@@ -33,7 +33,10 @@ def uid(source: str, rid: str) -> str:
 
 
 def render(model: str) -> str:
-    sql = jinja2.Template((MODELS / f"{model}.sql").read_text(encoding="utf-8")).render(
+    path = MODELS / f"{model}.sql"
+    if not path.exists():  # bảng trung gian dbt/models/staging/
+        path = MODELS.parent / "staging" / f"{model}.sql"
+    sql = jinja2.Template(path.read_text(encoding="utf-8")).render(
         config=lambda **_: "",
         is_incremental=lambda: False,
         source=lambda schema, table: f"{schema}.{table}",

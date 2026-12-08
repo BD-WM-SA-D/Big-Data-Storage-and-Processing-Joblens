@@ -26,3 +26,7 @@ models:
     gold:
       +schema: gold
       +materialized: table
+    # bảng trung gian (không phải contract) – tính phần nặng một lần cho mart gold; cùng schema với seed
+    staging:
+      +schema: staging
+      +materialized: table

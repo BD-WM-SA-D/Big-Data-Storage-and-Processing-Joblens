@@ -11,17 +11,12 @@ with jobs as (
     where p.source <> 'synthetic' and length(trim(coalesce(p.benefits, ''))) > 0
 ),
 
-job_groups as (
-    select distinct j.job_uid, j.year, j.category_source, b.benefit_group
-    from jobs j
-    join {{ source('silver', 'job_benefits') }} b on b.job_uid = j.job_uid
-),
-
+-- đếm theo (năm, ngành, nhóm) đã tính sẵn một lần ở staging.int_benefit_job_counts (lý do: xem file đó)
 counts as (
-    select year, category_source, benefit_group, count(*) as job_count
-    from job_groups group by year, category_source, benefit_group
+    select year, category_source, benefit_group, job_count from {{ ref('int_benefit_job_counts') }}
     union all
-    select year, 'ALL', benefit_group, count(*) from job_groups group by year, benefit_group
+    select year, 'ALL', benefit_group, sum(job_count) from {{ ref('int_benefit_job_counts') }}
+    group by year, benefit_group
 ),
 
 totals as (

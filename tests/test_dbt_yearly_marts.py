@@ -71,7 +71,12 @@ def con():
     c.execute(
         "CREATE TABLE gold.dim_skill AS SELECT 'joblens:python' AS skill_id, 'Python' AS label"
     )
-    for m in ("mart_skill_demand_yearly", "mart_benefit_share_yearly"):
+    for m in (
+        "int_skill_job_counts",
+        "int_benefit_job_counts",
+        "mart_skill_demand_yearly",
+        "mart_benefit_share_yearly",
+    ):
         c.execute(f"CREATE TABLE gold.{m} AS {render(m)}")
     yield c
     c.close()
