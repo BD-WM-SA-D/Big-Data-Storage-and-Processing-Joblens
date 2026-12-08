@@ -106,3 +106,37 @@ def test_messages_udf_builds_kafka_like_rows():
     assert out["key"][1] == b"7"
     m = json.loads(out["value"][1])
     assert m["crawl_ts"] == "2025-01-01T00:00:00Z" and m["payload"]["benefits"] is None
+
+
+def test_row_groups_are_read_per_task_from_parquet(tmp_path):
+    """Đường lô không dùng S3A: chia việc theo (file, row group), mỗi task đọc row group của mình bằng Arrow."""
+    pd = pytest.importorskip("pandas")
+    pq = pytest.importorskip("pyarrow.parquet")
+    pa = pytest.importorskip("pyarrow")
+    rows = [
+        {
+            **ROW,
+            "id": i,
+            "year": 2021 + i % 6,
+            "job_title": "" if i == 7 else f"Tin {i}",
+        }
+        for i in range(60)
+    ]
+    pq.write_table(
+        pa.Table.from_pylist(rows), tmp_path / "part-000.parquet", row_group_size=25
+    )
+    parts = tinix.list_row_groups(str(tmp_path))
+    assert [rg for _, rg in parts] == [0, 1, 2]
+    run = tinix._read_messages(str(tmp_path), [2022, 2023, 2024, 2025])
+    tasks = pd.DataFrame(
+        {"path": [p for p, _ in parts], "row_group": [rg for _, rg in parts]}
+    )
+    out = pd.concat(list(run(iter([tasks]))))
+    want = sorted(r["id"] for r in rows if 2022 <= r["year"] <= 2025 and r["job_title"])
+    assert (
+        sorted(out["offset"]) == want
+    )  # đủ, không trùng giữa các row group, bỏ tin không tiêu đề
+    limited = pd.concat(
+        list(tinix._read_messages(str(tmp_path), [2022], limit=3)(iter([tasks])))
+    )
+    assert len(limited) <= 3 * len(parts)

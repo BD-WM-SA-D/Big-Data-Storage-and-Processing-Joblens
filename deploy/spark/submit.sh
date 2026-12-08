@@ -154,4 +154,14 @@ echo "==> spark-submit ${APP}"
   --py-files "$PY_FILES" \
   "local:///opt/joblens/${JOB}.py" "$@"
 
-echo "Log driver: kubectl logs -n $NS \$(kubectl get pod -n $NS -l spark-role=driver --sort-by=.metadata.creationTimestamp -o name | tail -1) --tail=50"
+# spark-submit (cluster mode) trả 0 cả khi job Python lỗi – lấy kết quả thật từ pod driver: in các dòng log của job
+# (logger Python tên chữ thường: "INFO ingest_tinix: …") và thoát 1 nếu driver Failed.
+DRIVER=$(kubectl get pod -n "$NS" -l spark-role=driver -o name | grep "^pod/${APP}-" | tail -1 || true)
+if [ -n "$DRIVER" ]; then
+  PHASE=$(kubectl get -n "$NS" "$DRIVER" -o jsonpath='{.status.phase}')
+  echo "==> ${DRIVER#pod/}: ${PHASE}"
+  kubectl logs -n "$NS" "$DRIVER" --tail=400 2>/dev/null \
+    | grep -E " (INFO|WARNING|ERROR) [a-z_]+: |Exception: |Error: " | tail -15 || true
+  echo "Log đầy đủ: kubectl logs -n $NS $DRIVER | less"
+  [ "$PHASE" = Succeeded ] || { echo "JOB LỖI (driver ${PHASE})" >&2; exit 1; }
+fi

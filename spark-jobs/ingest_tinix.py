@@ -169,20 +169,25 @@ def load_bronze(spark, input_uri: str, years: Iterable[int], limit: int = 0) -> 
 
     import bronze_jobs
 
-    src = spark.read.parquet(input_uri.replace("s3://", "s3a://"))
-    missing = [c for c in COLUMNS if c not in src.columns]
-    if missing:
-        raise ValueError(f"Parquet thiếu cột {missing} – không phải Tinix?")
+    # Image Spark không có Hadoop S3A (Iceberg dùng S3FileIO riêng) → không dùng spark.read.parquet trên s3://.
+    # Thay vào đó chia việc theo row group: driver đọc footer parquet (vài KB), mỗi task Spark tự đọc đúng row group
+    # của mình thẳng từ S3 bằng Arrow (pyarrow.fs.S3FileSystem, khóa S3 có sẵn trong env executor) và đổi sang
+    # message ngay trong mapInPandas – dữ liệu không đi qua driver.
     years = list(years)
-    rows = (
-        src.select(*COLUMNS)
-        .filter(F.col("year").isin(years))
-        .filter(F.trim("job_title") != "")
+    parts = list_row_groups(input_uri)
+    if not parts:
+        raise ValueError(f"Không thấy file parquet ở {input_uri}")
+    log.info(
+        "%s file, %s row group → %s task",
+        len({p for p, _ in parts}),
+        len(parts),
+        len(parts),
     )
-    if limit:
-        rows = rows.limit(limit)
-    kafka_like = rows.mapInPandas(
-        _messages_udf,
+    tasks = spark.createDataFrame(parts, "path string, row_group int").repartition(
+        len(parts)
+    )
+    kafka_like = tasks.mapInPandas(
+        _read_messages(input_uri, years, limit),
         "topic string, partition int, offset long, key binary, value binary",
     )
     staged = bronze_jobs.to_bronze(kafka_like).cache()  # đọc hai lần: đếm lỗi + ghi
@@ -220,27 +225,92 @@ def load_bronze(spark, input_uri: str, years: Iterable[int], limit: int = 0) -> 
 
 
 def _open_parquet(input_uri: str):
-    """pyarrow.dataset trên S3 (SeaweedFS, path-style) hoặc đường dẫn cục bộ."""
+    """pyarrow.dataset trên S3 (SeaweedFS, path-style) hoặc đường dẫn cục bộ – cho đường luồng (đọc trên một máy)."""
     import pyarrow.dataset as ds
 
-    if input_uri.startswith("s3://"):
-        from pyarrow import fs
+    fs, root = _filesystem(input_uri)
+    return ds.dataset(root.rstrip("/"), format="parquet", filesystem=fs)
 
-        endpoint = os.environ["JOBLENS_S3_ENDPOINT"]
-        s3 = fs.S3FileSystem(
-            endpoint_override=endpoint.split("://", 1)[-1],
-            scheme=endpoint.split("://", 1)[0] if "://" in endpoint else "http",
-            access_key=os.environ.get("AWS_ACCESS_KEY_ID")
-            or os.environ.get("JOBLENS_S3_ACCESS_KEY_ID"),
-            secret_key=os.environ.get("AWS_SECRET_ACCESS_KEY")
-            or os.environ.get("JOBLENS_S3_SECRET_ACCESS_KEY"),
-            region=os.environ.get("JOBLENS_S3_REGION", "us-east-1"),
-            force_virtual_addressing=False,
+
+def _filesystem(input_uri: str):
+    """(filesystem pyarrow, đường dẫn gốc không có s3://) – S3 của cụm (SeaweedFS, path-style) hoặc ổ cục bộ."""
+    from pyarrow import fs
+
+    if not input_uri.startswith("s3://"):
+        return fs.LocalFileSystem(), input_uri
+    endpoint = os.environ["JOBLENS_S3_ENDPOINT"]
+    s3 = fs.S3FileSystem(
+        endpoint_override=endpoint.split("://", 1)[-1],
+        scheme=endpoint.split("://", 1)[0] if "://" in endpoint else "http",
+        access_key=os.environ.get("AWS_ACCESS_KEY_ID")
+        or os.environ.get("JOBLENS_S3_ACCESS_KEY_ID"),
+        secret_key=os.environ.get("AWS_SECRET_ACCESS_KEY")
+        or os.environ.get("JOBLENS_S3_SECRET_ACCESS_KEY"),
+        region=os.environ.get("JOBLENS_S3_REGION", "us-east-1"),
+        force_virtual_addressing=False,
+    )
+    return s3, input_uri.removeprefix("s3://")
+
+
+def list_row_groups(input_uri: str) -> list[tuple[str, int]]:
+    """Mọi (file, row group) của parquet Tinix – đơn vị chia việc cho Spark. Chỉ đọc footer."""
+    import pyarrow.parquet as pq
+    from pyarrow import fs as pafs
+
+    fs, root = _filesystem(input_uri)
+    info = fs.get_file_info(root.rstrip("/"))
+    if info.type == pafs.FileType.File:
+        files = [info.path]
+    else:
+        sel = pafs.FileSelector(root.rstrip("/"), recursive=True)
+        files = sorted(
+            f.path for f in fs.get_file_info(sel) if f.path.endswith(".parquet")
         )
-        return ds.dataset(
-            input_uri.removeprefix("s3://").rstrip("/"), format="parquet", filesystem=s3
-        )
-    return ds.dataset(input_uri, format="parquet")
+    out = []
+    for path in files:
+        with fs.open_input_file(path) as f:
+            meta = pq.ParquetFile(f).metadata
+        missing = [c for c in COLUMNS if c not in meta.schema.names]
+        if missing:
+            raise ValueError(f"{path} thiếu cột {missing} – không phải Tinix?")
+        out += [(path, i) for i in range(meta.num_row_groups)]
+    return out
+
+
+def _read_messages(input_uri: str, years: list[int], limit: int = 0):
+    """mapInPandas: mỗi dòng vào là (file, row group) → đọc row group đó từ S3 theo lô 2.000 dòng, lọc năm và tin
+    có tiêu đề, đổi sang bản ghi kiểu Kafka. limit (chỉ để thử) áp cho từng task."""
+    wanted = {int(y) for y in years}
+
+    def run(batches: Iterator) -> Iterator:
+        import pandas as pd
+        import pyarrow.parquet as pq
+
+        fs, _ = _filesystem(input_uri)
+        for tasks in batches:
+            for path, rg in zip(tasks["path"], tasks["row_group"], strict=True):
+                taken = 0
+                with fs.open_input_file(path) as f:
+                    for batch in pq.ParquetFile(f).iter_batches(
+                        batch_size=2000, row_groups=[int(rg)], columns=COLUMNS
+                    ):
+                        rows = [
+                            r
+                            for r in batch.to_pylist()
+                            if r.get("year") is not None
+                            and int(r["year"]) in wanted
+                            and (r.get("job_title") or "").strip()
+                        ]
+                        if limit:
+                            rows = rows[: max(limit - taken, 0)]
+                        if not rows:
+                            continue
+                        taken += len(rows)
+                        yield next(_messages_udf(iter([pd.DataFrame(rows)])))
+                        if limit and taken >= limit:
+                            break
+
+    return run
 
 
 def read_live(input_uri: str, years: Iterable[int], limit: int = 0) -> list[dict]:
