@@ -2,8 +2,8 @@
 ### joblens_pipeline – điều phối tầng batch của nền tảng JobLens (IT4931)
 
 ```
-silver_job_postings → silver_job_history → gx_validate_silver → enrich_jobs ─┬→ dbt_build_gold
-                                                                            └→ spark_analytics → iceberg_maintenance
+silver_job_postings → silver_job_history → gx_validate_silver → enrich_jobs → dbt_build_gold → spark_analytics
+  → iceberg_maintenance
 ```
 
 Dữ liệu chính là Tinix (docs/adr/0002-tinix-du-lieu-chinh.md), hai đường nạp vào cùng bronze: tin lịch sử 2022–2025
@@ -150,6 +150,6 @@ with DAG(
 
     maintenance = spark_task("iceberg_maintenance", "maintenance_iceberg")
 
-    # tuần tự để vừa máy 8 GB: không chạy hai job Spark cùng lúc (dbt nhẹ, chạy song song với Spark)
-    silver >> history >> quality >> enrich >> [gold, analytics]
-    analytics >> maintenance
+    # Tuần tự hết: dbt (Trino) chạy song song spark_analytics thì Trino ngừng phản hồi giữa lúc gold đọc ~600 nghìn tin
+    # Tinix (dbt_build_gold "Connection refused" 2026-12-09) – máy dev không dư RAM cho Trino và một job Spark cùng lúc.
+    silver >> history >> quality >> enrich >> gold >> analytics >> maintenance

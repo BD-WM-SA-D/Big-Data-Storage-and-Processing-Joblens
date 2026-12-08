@@ -28,7 +28,10 @@ DEFAULT_TABLES = [
     "silver.job_postings_snapshot",
     "silver.job_postings_history",
     "bronze.reviews_raw",
-    # silver.job_skills / job_dedup / review_aspects do image WM ghi – không bảo trì ở đây (không ghi bảng repo khác)
+    # enrich_jobs (repo này, contract 0.2.0) ghi tăng dần bằng DELETE + append → nhiều file xóa; không gộp thì Trino
+    # phải áp hàng triệu dòng xóa khi dbt đọc. silver.review_aspects vẫn do WM ghi – không bảo trì ở đây.
+    "silver.job_skills",
+    "silver.job_benefits",
 ]
 TARGET_FILE_BYTES = 128 * 1024 * 1024
 

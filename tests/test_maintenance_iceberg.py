@@ -39,7 +39,17 @@ def test_rejects_bad_table_names(bad):
 
 
 def test_default_tables_are_ours():
-    # repo này chỉ ghi bronze.*, silver.job_postings* (AGENTS.md) – không bảo trì bảng của repo mining
+    # repo này ghi bronze.*, silver.job_postings*, và từ contract 0.2.0 silver.job_skills/job_benefits (enrich_jobs)
+    # – không bảo trì bảng repo mining còn ghi (silver.review_aspects)
     assert all(
-        t.startswith(("bronze.", "silver.job_postings")) for t in M.DEFAULT_TABLES
+        t.startswith(
+            (
+                "bronze.",
+                "silver.job_postings",
+                "silver.job_skills",
+                "silver.job_benefits",
+            )
+        )
+        for t in M.DEFAULT_TABLES
     )
+    assert "silver.review_aspects" not in M.DEFAULT_TABLES
