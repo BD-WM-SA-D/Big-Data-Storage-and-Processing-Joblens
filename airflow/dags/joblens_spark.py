@@ -26,6 +26,20 @@ CLUSTER_ENV = {
     "JOBLENS_S3_ENDPOINT": "http://seaweedfs-all-in-one.lakehouse.svc.cluster.local:8333",
     "JOBLENS_USD_VND": "26000",
 }
+# Bộ nhớ executor cho job nặng khi chạy toàn bộ Tinix (~600 nghìn tin). Pod executor bị OOMKilled vì bộ nhớ NGOÀI
+# heap Java (worker Python của UDF/mapInPandas, bộ đệm giải nén Parquet), không phải heap: tăng overhead, giảm heap,
+# tổng pod 3 GB. Đo 2026-12-08 – docs/report/bai-hoc-kinh-nghiem.md.
+HEAVY_MEMORY = {"executor_memory": "1536m", "executor_overhead": "1536m"}
+PYTHON_HEAVY_MEMORY = {"executor_memory": "1g", "executor_overhead": "2g"}
+
+# Mốc chạy tăng dần của enrich_jobs (template Airflow). Rỗng khi trigger với mining_full_refresh hoặc chưa có lần chạy
+# thành công. Chỉ dùng nháy KÉP trong template: spark_submit_script bọc tham số bằng shlex.quote TRƯỚC khi Airflow
+# render, nháy đơn trong template bị đổi thành '"'"' và chuỗi rỗng ra thành hai ký tự "" (lỗi 2026-12-08).
+CHANGED_SINCE = (
+    '{{ "" if params.mining_full_refresh or not prev_start_date_success '
+    "else prev_start_date_success.isoformat() }}"
+)
+
 # Khóa S3 trong Secret "joblens-s3" (deploy/lib.sh: s3_secret) – driver nhận qua envFrom, executor qua secretKeyRef
 S3_SECRET = "joblens-s3"
 S3_SECRET_KEYS = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"]
@@ -38,6 +52,7 @@ def spark_submit_script(
     *,
     driver_memory: str = "1g",
     executor_memory: str = "1g",
+    executor_overhead: str | None = None,
 ) -> str:
     """Script bash chạy trong pod driver. Pod phải có biến POD_IP, POD_NAME, JOBLENS_SPARK_IMAGE (task đặt sẵn).
 
@@ -63,6 +78,11 @@ def spark_submit_script(
         "spark.kubernetes.authenticate.oauthTokenFile": f"{SA_DIR}/token",
         "spark.executor.instances": "${JOBLENS_SPARK_EXECUTORS}",
         "spark.executor.memory": executor_memory,
+        **(
+            {"spark.executor.memoryOverhead": executor_overhead}
+            if executor_overhead
+            else {}
+        ),
         "spark.kubernetes.executor.request.cores": "250m",
         "spark.kubernetes.executor.label.joblens-task": job,
     }

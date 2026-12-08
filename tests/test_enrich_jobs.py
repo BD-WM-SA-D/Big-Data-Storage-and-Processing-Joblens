@@ -147,3 +147,32 @@ def test_spark_partition_functions_yield_frames_with_schema_columns(monkeypatch)
 
 def test_contract_file_is_yaml():  # giữ yaml làm phụ thuộc rõ ràng của bộ test này
     assert yaml.safe_load("a: 1") == {"a": 1}
+
+
+class _Recorder:
+    """Giả SparkSession/DataFrame: ghi lại lệnh SQL và cách ghi bảng."""
+
+    def __init__(self):
+        self.calls: list[str] = []
+
+    def sql(self, q):
+        self.calls.append(q.split()[0])
+
+    def writeTo(self, table):
+        return self
+
+    def append(self):
+        self.calls.append("APPEND")
+
+
+def test_write_without_replace_all_deletes_only_processed_jobs():
+    pytest.importorskip("pyspark")
+    r = _Recorder()
+    E.write(r, r, "lake.silver.job_skills", False)
+    assert r.calls == ["DELETE", "APPEND"]
+
+
+def test_sources_filter_never_replaces_whole_table():
+    """--sources tinix (không --changed-since) từng thay cả bảng → mất kỹ năng của VietJobs/TopCV (2026-12-08)."""
+    src = Path(E.__file__).read_text(encoding="utf-8")
+    assert "replace_all = not changed and not args.sources" in src

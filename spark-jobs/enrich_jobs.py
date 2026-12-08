@@ -191,12 +191,14 @@ def _benefits_partition(version: str, run_id: str) -> Callable[[Iterator], Itera
     return run
 
 
-def write(spark, df, table: str, changed: bool) -> None:
-    """Toàn bộ: thay cả bảng trong một snapshot (overwrite). Tăng dần: xóa dòng của các tin vừa xử lý rồi ghi thêm
-    (hai snapshot – người đọc giữa hai bước có thể thấy tin thiếu dòng trong vài giây; chấp nhận cho job theo lô)."""
+def write(spark, df, table: str, replace_all: bool) -> None:
+    """Toàn bộ: thay cả bảng trong một snapshot (overwrite). Còn lại (tăng dần, hoặc chỉ vài nguồn --sources): xóa dòng
+    của các tin vừa xử lý rồi ghi thêm (hai snapshot – người đọc giữa hai bước có thể thấy tin thiếu dòng trong vài
+    giây; chấp nhận cho job theo lô). Trước 2026-12-08, --sources tinix không kèm --changed-since thay cả bảng và
+    xóa mất kỹ năng của nguồn khác."""
     from pyspark.sql import functions as F
 
-    if not changed:
+    if replace_all:
         df.writeTo(table).overwrite(F.lit(True))
         return
     spark.sql(
@@ -217,7 +219,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument(
         "--sources",
         default="",
-        help="ví dụ tinix,topcv; rỗng = mọi nguồn trừ synthetic",
+        help="ví dụ tinix,topcv; rỗng = mọi nguồn trừ synthetic. Có --sources thì chỉ thay dòng của các tin đó",
     )
     p.add_argument(
         "--partitions",
@@ -278,7 +280,8 @@ def main(argv: list[str] | None = None) -> None:
         "tăng dần" if changed else "toàn bộ",
         wm_ref(),
     )
-    if changed:
+    replace_all = not changed and not args.sources
+    if not replace_all:
         jobs.select("job_uid").createOrReplaceTempView("enrich_changed")
     if n_jobs == 0:
         log.info("không có tin mới – không ghi gì")
@@ -288,12 +291,12 @@ def main(argv: list[str] | None = None) -> None:
     skills = jobs.select("job_uid", *SKILL_FIELDS, "skill_tags").mapInPandas(
         _skills_partition(version, run_id), SKILLS_SCHEMA
     )
-    write(spark, skills, SKILLS, changed)
+    write(spark, skills, SKILLS, replace_all)
     t1 = time.monotonic()
     benefits = jobs.select("job_uid", "benefits").mapInPandas(
         _benefits_partition(version, run_id), BENEFITS_SCHEMA
     )
-    write(spark, benefits, BENEFITS, changed)
+    write(spark, benefits, BENEFITS, replace_all)
     t2 = time.monotonic()
 
     def count(table: str) -> tuple[int, int]:

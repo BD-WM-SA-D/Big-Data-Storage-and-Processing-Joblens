@@ -142,6 +142,49 @@ def test_wm_batch_images_replaced_by_enrich_jobs():
         r'spark_task\(\s*"enrich_jobs",\s*"enrich_jobs",\s*\["--changed-since", CHANGED_SINCE\]',
         src,
     )
-    assert "prev_start_date_success" in src
-    assert "'' if params.mining_full_refresh" in src
+    assert "CHANGED_SINCE = js.CHANGED_SINCE" in src
+    assert "**js.PYTHON_HEAVY_MEMORY" in src
     assert 'params={"mining_full_refresh": False}' in src
+
+
+@pytest.mark.parametrize(
+    "full_refresh,has_prev,expected",
+    [
+        (True, True, ""),
+        (False, True, "2026-12-08T16:00:00+00:00"),
+        (False, False, ""),
+    ],
+)
+def test_changed_since_survives_shell_quoting(full_refresh, has_prev, expected):
+    """Lỗi 2026-12-08: template có nháy đơn, shlex.quote (trước khi Airflow render) làm chuỗi rỗng thành '""' →
+    enrich_jobs gọi to_timestamp('""') và hỏng. Render như Airflow (StrictUndefined) rồi cho bash đọc tham số."""
+    from datetime import datetime, timezone
+
+    import jinja2
+
+    if not shutil.which("bash"):
+        pytest.skip("cần bash")
+    script = js.spark_submit_script(
+        "enrich_jobs", ["--changed-since", js.CHANGED_SINCE]
+    )
+    line = next(ln for ln in script.splitlines() if js.CHANGED_SINCE[:10] in ln)
+    prev = datetime(2026, 12, 8, 16, 0, tzinfo=timezone.utc) if has_prev else None
+    rendered = (
+        jinja2.Environment(undefined=jinja2.StrictUndefined)
+        .from_string(line.strip().rstrip("\\").strip())
+        .render(
+            params={"mining_full_refresh": full_refresh}, prev_start_date_success=prev
+        )
+    )
+    out = subprocess.run(
+        ["bash", "-c", f"printf '[%s]' {rendered}"], capture_output=True, text=True
+    )
+    assert out.stdout == f"[{expected}]"
+
+
+def test_heavy_tasks_get_memory_overhead():
+    s = js.spark_submit_script("enrich_jobs", **js.PYTHON_HEAVY_MEMORY)
+    assert (
+        '"spark.executor.memoryOverhead=2g"' in s and '"spark.executor.memory=1g"' in s
+    )
+    assert "memoryOverhead" not in js.spark_submit_script("gx_silver")

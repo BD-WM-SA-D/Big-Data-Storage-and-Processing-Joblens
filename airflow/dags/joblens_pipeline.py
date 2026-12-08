@@ -51,10 +51,7 @@ SPARK_EXECUTORS = "{{ var.value.get('joblens_spark_executors', '1') }}"
 # Lần chạy đầu (chưa có lần thành công) truyền chuỗi rỗng → xử lý toàn bộ và thay cả bảng. Trigger với
 # {"mining_full_refresh": true} (Airflow → Trigger → Run config) cũng vậy: dùng khi đổi WM_LIB_REF (bản từ điển/luật
 # mới) cần chạy lại trên mọi tin.
-CHANGED_SINCE = (
-    "{{ '' if params.mining_full_refresh else "
-    "(prev_start_date_success.isoformat() if prev_start_date_success else '') }}"
-)
+CHANGED_SINCE = js.CHANGED_SINCE
 
 
 def _field_env(name: str, path: str) -> k8s.V1EnvVar:
@@ -118,13 +115,16 @@ with DAG(
     tags=["joblens", "it4931"],
     doc_md=__doc__,
 ) as dag:
-    silver = spark_task("silver_job_postings", "silver_job_postings")
+    silver = spark_task("silver_job_postings", "silver_job_postings", **js.HEAVY_MEMORY)
 
-    history = spark_task("silver_job_history", "silver_job_history")
+    history = spark_task("silver_job_history", "silver_job_history", **js.HEAVY_MEMORY)
 
     # kỹ năng + đãi ngộ bằng thư viện WM, phân tán bằng mapInPandas; tăng dần theo updated_ts của silver
     enrich = spark_task(
-        "enrich_jobs", "enrich_jobs", ["--changed-since", CHANGED_SINCE]
+        "enrich_jobs",
+        "enrich_jobs",
+        ["--changed-since", CHANGED_SINCE],
+        **js.PYTHON_HEAVY_MEMORY,
     )
 
     gold = KubernetesPodOperator(
