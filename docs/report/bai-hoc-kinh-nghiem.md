@@ -91,7 +91,7 @@ nguyên văn giữa các báo cáo).
 
 - **Vấn đề:** `foreachBatch` có thể chạy lại cùng micro-batch sau sự cố → sink cộng dồn sẽ đếm hai lần.
 - **Giải pháp:** ghi giá trị tuyệt đối của cửa sổ (output mode `update`) và upsert theo `_id = "<đầu cửa sổ>|<mã tỉnh>"`.
-  Bronze (Iceberg): commit theo micro-batch + checkpoint offset.
+  Bronze (Iceberg): commit theo micro-batch + checkpoint offset – sau này phát hiện chưa đủ, xem 3.4.
 - **Điều rút ra:** exactly-once đầu-cuối = nguồn phát lại được + checkpoint + sink idempotent; thiếu một trong ba là mất.
 
 ### 3.3. Chi phí thường trực của streaming
@@ -99,6 +99,22 @@ nguyên văn giữa các báo cáo).
 - **Vấn đề:** job streaming giữ ~1,4 GB RAM kể cả khi không có tin (đo 1.377 MiB, 2026-10-23).
 - **Giải pháp:** trên máy dev tắt streaming khi không demo (`demo-mode.sh airflow`); ghi vào ADR như chi phí của Kappa.
 - **Điều rút ra:** so sánh batch/streaming phải tính cả chi phí cố định, không chỉ chi phí theo lượng dữ liệu.
+
+### 3.4. `foreachBatch` + append chỉ là at-least-once (2026-12-08, `<commit>`)
+
+- **Vấn đề:** bài 3.2 ghi bronze "exactly-once nhờ checkpoint + commit Iceberg". Đọc lại khi chuẩn bị thử chịu lỗi: Spark
+  ghi batch vào Iceberg rồi mới ghi checkpoint. Driver chết giữa hai bước thì lần chạy lại xử lý lại đúng batch đó
+  (cùng offset) và `append` thêm lần nữa → dòng trùng trong bronze.
+- **Đã thử:** (1) dựa vào silver khử trùng theo `job_uid` – che được ở silver nhưng bronze vẫn sai số đếm, đối soát
+  Kafka ↔ bronze (thí nghiệm F1) không còn đúng; (2) `MERGE` chỉ chèn theo `(kafka_partition, kafka_offset)` – đúng nhưng
+  mỗi micro-batch quét cả bảng bronze (~600 nghìn dòng sau Tinix), chi phí tăng theo kích thước bảng.
+- **Giải pháp:** mỗi lần ghi gắn khóa `<query id>:<batch id>` vào summary snapshot Iceberg; trước khi ghi tìm khóa trong
+  bảng metadata `jobs_raw.snapshots` (`bronze_jobs.append_once`) – chi phí theo số snapshot, không theo số dòng. Query id
+  lấy từ local property `sql.streaming.queryId`, giữ nguyên qua restart vì nằm trong checkpoint. Kiểm bằng
+  `scripts/test-exactly-once.sh` hai kịch bản: giết driver ngẫu nhiên, và tự sập đúng sau commit Iceberg trước
+  checkpoint. Kết quả: `<cần đo>`.
+- **Điều rút ra:** exactly-once là tính chất của cả đường đi, không của từng thành phần: nguồn phát lại được +
+  checkpoint + sink idempotent theo batch. Phải thử bằng cách làm sập đúng chỗ, không suy ra từ tài liệu.
 
 ## 4. Lưu trữ (định dạng, phân vùng, nén, dữ liệu nóng/lạnh)
 
@@ -146,6 +162,19 @@ nguyên văn giữa các báo cáo).
 - **Vấn đề:** SeaweedFS chart 4.48.2 (đúng bản ứng dụng) chưa được phát hành; cài lỗi.
 - **Giải pháp:** `helm search repo seaweedfs --versions` → pin 4.48.0; ghi vào `deploy/compat.md`.
 - **Điều rút ra:** pin phiên bản *chart* và *ứng dụng* riêng, kiểm tra bản có thật trước khi ghi vào tài liệu.
+
+### 5.4. Repo mô hình đổi hướng giữa chừng (2026-12-07, `a527390`)
+
+- **Vấn đề:** ngày 06/12 nhóm Web Mining gỡ crawler và các image batch, lấy bộ Tinix làm dữ liệu chính. Ba task
+  `mining_*` của DAG gọi image không còn tồn tại; không còn nguồn sự kiện thật vào Kafka.
+- **Đã thử:** (1) giữ image cũ theo commit ghim – chạy được nhưng mô hình không còn ai bảo trì và không áp dụng cho dữ
+  liệu Tinix; (2) nhận file kết quả của WM rồi nạp vào silver – tin mới qua luồng không bao giờ có kỹ năng.
+- **Giải pháp:** Spark job `enrich_jobs` chạy nguyên trạng từ điển kỹ năng và luật đãi ngộ của WM (thư viện ghim commit,
+  chép vào image Spark) bằng `mapInPandas`; Tinix vào theo hai đường (lô cho lịch sử, Kafka cho năm 2026). Hợp đồng sửa
+  ở `joblens` trước (PR #7: nguồn `tinix`, đổi bên ghi hai bảng silver) rồi mới sửa repo này
+  ([`../adr/0002-tinix-du-lieu-chinh.md`](../adr/0002-tinix-du-lieu-chinh.md)).
+- **Điều rút ra:** ghép qua hợp đồng (schema, bảng, commit ghim) chứ không qua mã của nhau làm việc đổi hướng chỉ tốn
+  một ngày: đổi bên ghi trong contract, không đổi cột nào, gold và app không phải sửa.
 
 ## 6. Tối ưu hiệu năng (cache, truy vấn, cấp phát tài nguyên, nút thắt)
 
@@ -211,10 +240,22 @@ nguyên văn giữa các báo cáo).
 
 ### 9.2. Kiểm thử không cần cụm
 
-- **Giải pháp:** pytest với Spark local cho mọi job (kể cả watermark trên luồng file thật); script shell kiểm thử bằng
+- **Giải pháp:** GitHub Actions chạy pre-commit, pytest, `dbt parse` mỗi lần push (`.github/workflows/ci.yml`, từ
+  12/2026); pytest với Spark local cho mọi job (kể cả watermark trên luồng file thật); script shell kiểm thử bằng
   `kubectl` giả; DAG kiểm tra bằng `DagBag` của Airflow 3.3.2; giá trị Helm kiểm tra bằng `values.schema.json` của chart.
 - **Điều rút ra:** phần lớn lỗi bắt được trước khi chạm cụm; phần còn lại (múi giờ, kiểu dữ liệu thật, bộ nhớ) chỉ lộ
   trên cụm – cần cả hai.
+
+### 9.3. Test dbt chặn dòng trùng từ mô hình của nhóm khác (2026-11-29, `1be265f`)
+
+- **Vấn đề:** lượt DAG đầu với dữ liệu crawl thật đỏ ở `dbt_build_gold`: `silver.review_aspects` có 1.085 dòng trùng khóa.
+  Thí nghiệm F2 gửi lại mỗi review hai lần; bronze là log nên giữ cả hai; `absa-scorer` 0.1.1 chấm mọi message.
+- **Đã thử:** (1) hạ test xuống `warn` để gold chạy tiếp – loại ngay: gold sẽ đếm mỗi review hai lần; (2) bảng review đã
+  làm sạch ở silver cho absa đọc – đúng hướng nhưng cần contract mới.
+- **Giải pháp:** báo WM qua issue #5 kèm nguyên nhân và cách sửa; WM ra `absa-scorer 0.1.2` chỉ chấm bản crawl mới nhất
+  của mỗi review. Lượt sau: 288 message → 144 review → 1.085 dòng, 0 dòng trùng, 11/11 task xanh.
+- **Điều rút ra:** test khóa (`unique_combination`) trên bảng nguồn của nhóm khác là hợp đồng được thực thi; đặt nó ở
+  ranh giới giữa hai nhóm, trước tầng gold.
 
 ## 10. Bảo mật và quản trị (truy cập, mã hóa, nhật ký, tuân thủ)
 
@@ -256,3 +297,14 @@ nguyên văn giữa các báo cáo).
   volume nên không mất. Quy trình tắt máy: `k3d cluster stop joblens` trước.
 - **Điều rút ra:** dịch vụ có trạng thái cần dừng đúng cách; một broker = không có nhân bản – chấp nhận ở môi trường dev,
   ghi rõ trong báo cáo.
+
+### 11.4. Lỡ tay làm hỏng bảng: quay về bằng snapshot (2026-12-08, `<commit>`)
+
+- **Vấn đề:** một lần chạy lỗi (dbt sai, lệnh DELETE nhầm) làm hỏng bảng gold đang phục vụ dashboard.
+- **Đã thử:** (1) sao lưu bucket S3 định kỳ – tốn gấp đôi dung lượng, khôi phục chậm; (2) dựng lại bằng `dbt build` – đúng
+  với bảng dbt, nhưng mất thời gian và không dùng được cho bảng tăng dần đã mất lịch sử.
+- **Giải pháp:** dùng lịch sử snapshot của Iceberg: đọc lại dữ liệu cũ bằng `FOR VERSION AS OF`, quay bảng về snapshot
+  trước lỗi bằng `rollback_to_snapshot` – chỉ đổi con trỏ metadata. Demo: `scripts/demo-time-travel.sh`. Kết quả:
+  `<cần đo>` (số dòng trước/sau, thời gian rollback).
+- **Điều rút ra:** định dạng bảng có snapshot cho "sao lưu" miễn phí trong cửa sổ giữ snapshot; vì vậy
+  `expire_snapshots` (bảo trì) phải giữ đủ lâu để kịp phát hiện lỗi.

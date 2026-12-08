@@ -100,7 +100,7 @@ liệu, **thêm nhiễu vào dữ liệu rồi xử lý nhiễu** – kế hoạ
 | | Nhiều output mode | ✅ | `stream_province_windows.py --output-mode update\|append` – cả hai đã chạy trên cụm; `append` ghi mỗi cửa sổ đúng một lần khi đóng ([`thi-nghiem-spark.md`](thi-nghiem-spark.md) mục B) |
 | | Watermark, dữ liệu trễ | ✅ | watermark 10 phút, replay `--late-every 10`: lượt 24/10 có batch bỏ 8, 4, 7 dòng (`deploy/compat.md`); lượt tập dượt 25/10 bỏ 10 dòng (chưa ghi `compat.md`) |
 | | Quản lý state | ✅ | aggregation theo cửa sổ; `numRowsTotal` 30–57 dòng |
-| | Exactly-once | ✅ | checkpoint offset Kafka + commit Iceberg; upsert idempotent theo `_id` (MongoDB) |
+| | Exactly-once | 🧪 | checkpoint offset Kafka + mỗi micro-batch ghi Iceberg một lần theo khóa `<query id>:<batch id>` (`bronze_jobs.append_once`, từ 08/12 – trước đó chỉ at-least-once, bài học 3.4); upsert idempotent theo `_id` (MongoDB); thử sập: `scripts/test-exactly-once.sh` kill/crash – `<cần đo>` |
 | 6. Phân tích nâng cao | Spark MLlib | ✅ | `analytics_spark.salary_model` – Pipeline + CrossValidator; RMSE 10,32 so với 11,20 của mô hình đoán trung vị ([`../benchmarks/spark_analytics.md`](../benchmarks/spark_analytics.md)) |
 | | Thống kê | ✅ | tương quan kinh nghiệm–lương, phân vị |
 | | Chuỗi thời gian | ✅ | lượng nạp theo giờ, trung bình trượt (`ingest_hourly`) |

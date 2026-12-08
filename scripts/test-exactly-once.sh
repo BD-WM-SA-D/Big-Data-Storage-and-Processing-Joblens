@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Thử chịu lỗi: giết driver của job streaming bronze_jobs GIỮA LÚC đang replay tin vào Kafka, chạy lại job từ
+# checkpoint, rồi đối soát Kafka ↔ bronze. Đạt khi mọi message của lượt replay có đúng một dòng trong bronze:
+# không mất (đủ số offset) và không trùng (không có cặp partition/offset nào hai dòng).
+# Cơ chế được kiểm: checkpoint Kafka offset trên PVC spark-checkpoints + ghi Iceberg một lần theo khóa micro-batch
+# (bronze_jobs.append_once). Kết quả ghi ~/.cache/joblens/exactly-once-<thời điểm>.md – chép số vào báo cáo.
+#
+# Hai kịch bản (tham số thứ tư):
+#   kill  (mặc định) giết pod driver sau KILL_AFTER giây – sập ở thời điểm bất kỳ, như máy/pod chết thật.
+#   crash job tự thoát ngay SAU khi commit Iceberg, TRƯỚC khi checkpoint ghi batch xong (--crash-after-rows) – tình
+#         huống xấu nhất của foreachBatch: lần chạy lại phải nhận ra batch đã ghi và bỏ qua (đếm ở dòng "bỏ qua").
+# Cần: cụm chạy, Tinix đã upload (deploy/data/upload-tinix.sh), KHÔNG có job bronze_jobs nào đang chạy
+# (script tự chạy và tự giết). Chế độ streaming: bash scripts/demo-mode.sh streaming.
+#   bash scripts/test-exactly-once.sh                    # 3.000 tin, 50 tin/giây, giết driver sau 20 giây
+#   bash scripts/test-exactly-once.sh 3000 50 20 crash   # tự sập sau khi ghi ~1/3 số tin
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+N="${1:-3000}"; RATE="${2:-50}"; KILL_AFTER="${3:-20}"; MODE="${4:-kill}"
+case "$MODE" in kill|crash) ;; *) echo "Kịch bản phải là kill hoặc crash"; exit 1 ;; esac
+TOPIC=jobs.raw.tinix.v1
+NS=compute
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/joblens"; mkdir -p "$CACHE"
+OUT="$CACHE/exactly-once-$(date +%Y%m%dT%H%M%S).md"
+LOG1="$CACHE/eo-stream-1.log"; LOG2="$CACHE/eo-stream-2.log"; LOGR="$CACHE/eo-replay.log"
+
+v() { TRINO_FORMAT=CSV_UNQUOTED bash scripts/trino.sh "$1" 2>/dev/null | tail -1; }
+kafka_end() {  # tổng offset cuối của topic = số message từng vào topic
+  kubectl exec -n ingest joblens-dual-role-0 -c kafka -- /opt/kafka/bin/kafka-get-offsets.sh \
+    --bootstrap-server localhost:9092 --topic "$TOPIC" --time -1 2>/dev/null | awk -F: '{s += $3} END {print s + 0}'
+}
+bronze_n() { v "SELECT count(*) FROM iceberg.bronze.jobs_raw WHERE kafka_topic = '$TOPIC'"; }
+driver() {  # pod driver đang chạy của bronze_jobs (local mode: pod của Job; cluster mode: <app>-…-driver)
+  kubectl get pod -n "$NS" -l spark-role=driver --field-selector=status.phase=Running -o name 2>/dev/null \
+    | grep -m1 'pod/bronze-jobs-' || true
+}
+start_stream() {  # start_stream LOG [tham số thêm] – chạy bronze_jobs nền, chờ driver Running
+  local log="$1"; shift
+  bash deploy/spark/submit.sh bronze_jobs --trigger "10 seconds" "$@" >"$log" 2>&1 &
+  for _ in $(seq 1 90); do [ -n "$(driver)" ] && return 0; sleep 2; done
+  echo "Driver bronze_jobs không lên – xem $log" >&2; exit 1
+}
+wait_caught_up() {  # chờ bronze = Kafka (tối đa $1 giây)
+  local target; target=$(kafka_end)
+  for _ in $(seq 1 $(( $1 / 5 ))); do [ "$(bronze_n)" -ge "$target" ] && return 0; sleep 5; done
+  return 1
+}
+
+[ -z "$(driver)" ] || { echo "Đang có bronze_jobs chạy ($(driver)) – dừng nó trước (Ctrl+C không đủ: kubectl delete)."; exit 1; }
+kubectl get kafkatopic -n ingest jobs-raw-tinix-v1 >/dev/null
+
+echo "==> 1/6 Chạy bronze_jobs, chờ bắt kịp Kafka (mốc đầu)"
+start_stream "$LOG1"
+wait_caught_up 300 || { echo "bronze chưa bắt kịp Kafka sau 5 phút"; exit 1; }
+K0=$(kafka_end); B0=$(bronze_n)
+echo "    Kafka $TOPIC: $K0 message; bronze: $B0 dòng"
+if [ "$MODE" = crash ]; then  # chạy lại với cờ tự sập: dừng bản vừa bắt kịp (đã checkpoint), bật bản có cờ
+  kubectl delete -n "$NS" "$(driver)" >/dev/null 2>&1 || true; sleep 5
+  start_stream "$LOG1" --crash-after-rows "$(( N / 3 ))"
+fi
+
+echo "==> 2/6 Replay $N tin, $RATE tin/giây (nền)"
+bash deploy/data/replay-tinix.sh "$N" "$RATE" >"$LOGR" 2>&1 &
+REPLAY=$!
+
+if [ "$MODE" = kill ]; then
+  echo "==> 3/6 Sau ${KILL_AFTER} s: giết driver (mô phỏng sập máy – không cho dừng êm)"
+  sleep "$KILL_AFTER"
+  B_KILL=$(bronze_n); D=$(driver)
+  kubectl delete -n "$NS" "$D" --grace-period=0 --force >/dev/null 2>&1 || true
+else
+  echo "==> 3/6 Chờ job tự sập sau khi ghi $(( N / 3 )) dòng"
+  for _ in $(seq 1 120); do [ -z "$(driver)" ] && break; sleep 2; done
+  B_KILL=$(bronze_n)
+fi
+echo "    lúc sập: bronze đã ghi $(( B_KILL - B0 ))/$N"
+sleep 5
+
+echo "==> 4/6 Chờ replay gửi xong"
+wait "$REPLAY" || { echo "replay lỗi – xem $LOGR"; exit 1; }
+K1=$(kafka_end)
+
+echo "==> 5/6 Chạy lại bronze_jobs từ checkpoint, chờ bắt kịp"
+t0=$(date +%s)
+start_stream "$LOG2"
+caught="có"; wait_caught_up 600 || caught="KHÔNG (quá 10 phút)"
+RECOVER=$(( $(date +%s) - t0 ))
+B1=$(bronze_n)
+DUP=$(v "SELECT count(*) - count(DISTINCT (kafka_partition, kafka_offset)) FROM iceberg.bronze.jobs_raw WHERE kafka_topic = '$TOPIC'")
+D=$(driver)
+SKIPPED=$([ -n "$D" ] && kubectl logs -n "$NS" "$D" 2>/dev/null | grep -c "đã có trong" || echo 0)
+
+echo "==> 6/6 Dừng bronze_jobs"
+[ -z "$D" ] || kubectl delete -n "$NS" "$D" >/dev/null 2>&1 || true
+
+SENT=$(( K1 - K0 )); WROTE=$(( B1 - B0 ))
+OK=$([ "$WROTE" -eq "$SENT" ] && [ "$DUP" -eq 0 ] && echo "ĐẠT" || echo "KHÔNG ĐẠT")
+{
+  echo "# Thử chịu lỗi bronze_jobs – $(date '+%Y-%m-%d %H:%M:%S') – $OK"
+  echo
+  echo "| Chỉ số | Giá trị |"
+  echo "|---|---|"
+  echo "| Message replay vào \`$TOPIC\` (Kafka) | $SENT |"
+  echo "| Dòng bronze ghi thêm | $WROTE |"
+  echo "| Kịch bản | $MODE$([ "$MODE" = kill ] && echo " (giết driver sau ${KILL_AFTER} s)") |"
+  echo "| Đã ghi lúc sập | $(( B_KILL - B0 )) |"
+  echo "| Dòng trùng (partition, offset) trong cả topic | $DUP |"
+  echo "| Batch được bỏ qua vì đã ghi trước khi sập | $SKIPPED |"
+  echo "| Thời gian bắt kịp sau khi chạy lại | ${RECOVER} s (bắt kịp: $caught) |"
+} | tee "$OUT"
+echo
+echo "Đã ghi: $OUT   (log: $LOG1, $LOG2, $LOGR)"
+[ "$OK" = "ĐẠT" ]

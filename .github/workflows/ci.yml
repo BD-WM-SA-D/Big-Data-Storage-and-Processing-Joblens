@@ -1,0 +1,43 @@
+# Kiểm tra tự động mỗi lần push/PR – cùng các lệnh nhóm chạy tay trước khi push (AGENTS.md "Trước khi báo xong").
+# Dựa trên workflow ở nhánh hieu_update1 (Hiếu); thêm bước lấy thư viện Web Mining để test enrich_jobs chạy với bộ trích
+# thật. Không cần cụm: model dbt kiểm bằng DuckDB trong pytest, dbt chỉ parse (không kết nối Trino).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.11.32"
+      - name: Cài dependency (đúng uv.lock)
+        run: uv sync --frozen
+      - name: pre-commit (ruff, shellcheck, gitleaks, chặn file cấm)
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+      - name: Thư viện Web Mining ghim commit (cho test enrich_jobs dùng bộ trích thật)
+        # cùng commit với image Spark (deploy/mining/images.env); repo WM riêng tư thì bước này bỏ qua, test tự skip
+        continue-on-error: true
+        run: |
+          . deploy/mining/images.env
+          git clone -q "$WM_REPO" "$RUNNER_TEMP/wm" && git -C "$RUNNER_TEMP/wm" checkout -q "$WM_LIB_REF"
+          echo "JOBLENS_WM_LIB_DIR=$RUNNER_TEMP/wm" >> "$GITHUB_ENV"
+      - name: pytest
+        run: uv run pytest -q -rs
+      - name: dbt parse (model, test, source hợp lệ – không kết nối Trino)
+        run: uv run dbt parse --project-dir dbt
+        env:
+          DBT_PROFILES_DIR: dbt

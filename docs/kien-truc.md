@@ -7,7 +7,9 @@ phiên bản từng lần chạy: [`../deploy/compat.md`](../deploy/compat.md). 
 
 ## 1. Bài toán
 
-Thị trường tuyển dụng Việt Nam: mức lương theo tỉnh/thành, cấp bậc, nhóm nghề và lượng tin mới theo thời gian. Dữ
+Thị trường tuyển dụng Việt Nam: mức lương theo tỉnh/thành, cấp bậc, nhóm nghề, kỹ năng và đãi ngộ được yêu cầu, và
+lượng tin mới theo thời gian. Dữ liệu chính từ 07/12/2026 là bộ Tinix (~607 nghìn tin mọi ngành, 2022–2026 –
+[`adr/0002-tinix-du-lieu-chinh.md`](adr/0002-tinix-du-lieu-chinh.md)), cùng VietJobs và đợt crawl thật 28/11. Dữ
 liệu đến từ nhiều nguồn tin tuyển dụng, định dạng lương/địa điểm/kinh nghiệm không thống nhất ("15 - 25 triệu",
 "Thỏa thuận", "Up to $2000", "Hà Đông, Hà Nội"…). Nền tảng phải: (1) nhận tin liên tục và nạp được lịch sử,
 (2) lưu thô để xử lý lại được, (3) chuẩn hóa và khử trùng theo tin, (4) kiểm tra chất lượng trước khi công bố,
@@ -18,8 +20,8 @@ liệu đến từ nhiều nguồn tin tuyển dụng, định dạng lương/đ
 ```mermaid
 flowchart LR
   subgraph SRC[Nguồn]
+    TX[Tinix parquet trên S3<br/>~607 nghìn tin, 2022–2026]
     VJ[VietJobs CSV<br/>48.092 tin]
-    CR[Crawler – repo Web Mining<br/>chưa ghép]
   end
   subgraph ING[ingest – Strimzi Kafka 4.3.1 KRaft]
     K[(topic jobs.raw.*.v1<br/>6 partition, key = source_job_id)]
@@ -37,19 +39,20 @@ flowchart LR
   end
   GF[Grafana 13.2.4]
 
-  VJ -- "replay (đường chính, Kappa)" --> K
-  CR -.-> K
+  TX -- "tin 2026: replay-tinix.sh<br/>(đường luồng)" --> K
+  TX -- "tin 2022–2025: ingest_tinix.py --sink bronze<br/>(đường lô, MERGE theo id)" --> B
+  VJ -- "replay" --> K
   VJ -- "batch nạp lịch sử<br/>vietjobs.py --sink bronze" --> B
   K -- "Spark Structured Streaming<br/>bronze_jobs" --> B
   K -- "Spark streaming có state<br/>stream_province_windows" --> M
   B -- "Spark MERGE INTO + chuẩn hóa<br/>silver_job_postings" --> S
   B -- "tính lại lịch sử tin bị ảnh hưởng<br/>silver_job_history (MERGE I/U/D)" --> H
   SIM[recrawl_sim<br/>crawl lại mô phỏng] -. "synthetic" .-> B
-  KR[(topic reviews.raw.*.v1)] -- "bronze_reviews<br/>(MERGE chỉ thêm)" --> BR[(bronze.reviews_raw)]
-  WM[[image Web Mining<br/>skill-extractor · benefit-extractor · absa-scorer<br/>pod do Airflow chạy]]
-  S & BR --> WM
-  WM -- "pyiceberg (WM ghi)" --> SW[(silver.job_skills<br/>review_aspects)]
-  SW -- "dbt" --> GW[(gold.dim_skill · mart_skill_demand_monthly<br/>dim_company · mart_company_aspect_sentiment)]
+  EN[[enrich_jobs – Spark mapInPandas<br/>từ điển kỹ năng + luật đãi ngộ của Web Mining<br/>ghim WM_LIB_REF]]
+  S --> EN
+  EN --> SW[(silver.job_skills<br/>silver.job_benefits)]
+  RA[(silver.review_aspects<br/>144 review cũ, không còn nguồn mới)]
+  SW & RA -- "dbt" --> GW[(gold.dim_skill · mart_skill_demand_yearly / monthly<br/>mart_benefit_share_yearly · mart_company_aspect_sentiment)]
   S -- "GX 15 kỳ vọng (cổng)" --> S
   S -- "dbt-trino" --> G
   S & H -- "dbt incremental<br/>delete+insert theo tuần" --> GI
@@ -59,12 +62,16 @@ flowchart LR
   T --> GF
 ```
 
-Điều phối: Airflow 3.3.2, DAG `joblens_pipeline` (mỗi giờ) – `silver_job_postings` → `silver_job_history` → `bronze_reviews` → `gx_validate_silver` → (`mining_skills` → `mining_absa`, image Web Mining, bật bằng `deploy/mining/install.sh`) →
-{`dbt_build_gold`, `spark_analytics` → `iceberg_maintenance`}. Task GX hỏng thì gold không được xây lại. Mỗi task là
+Điều phối: Airflow 3.3.2, DAG `joblens_pipeline` (mỗi giờ) – `silver_job_postings` → `silver_job_history` →
+`gx_validate_silver` → `enrich_jobs` → {`dbt_build_gold`, `spark_analytics` → `iceberg_maintenance`}. Từ 07/12/2026
+không còn task chạy image Web Mining (WM gỡ image batch – ADR 0002); `mining-service` (API gợi ý cho app) chạy riêng
+trong namespace `serving` (`deploy/mining/install.sh`). Task GX hỏng thì gold không được xây lại. Mỗi task là
 một pod trong namespace `compute` (KubernetesPodOperator); các job Spark chạy `spark-submit` lên Kubernetes.
 
 **Kiểu kiến trúc:** Kappa cho đường nạp (một mã `to_bronze` cho cả dữ liệu sống và replay lịch sử), batch theo lịch cho
-silver/gold (cần `MERGE INTO`, dbt test, GX). Số đo lần 1 (`benchmarks/batch_vs_streaming.md`): độ trễ bronze p95
+silver/gold (cần `MERGE INTO`, dbt test, GX). Tinix vào theo hai đường (lô cho lịch sử, luồng cho năm 2026) nhưng sau
+bronze chỉ một mã xử lý (ADR 0002). Exactly-once của `bronze_jobs`: checkpoint offset + mỗi micro-batch ghi Iceberg
+một lần theo khóa `<query id>:<batch id>` trong summary snapshot; kiểm bằng `scripts/test-exactly-once.sh`. Số đo lần 1 (`benchmarks/batch_vs_streaming.md`): độ trễ bronze p95
 batch 122,0 s, streaming 60,6 s; hai đường cho cùng tập khóa. Chi tiết và các phương án đã cân nhắc: ADR 0001.
 
 ## 3. Triển khai trên Kubernetes

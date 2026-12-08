@@ -15,6 +15,8 @@ lưu trữ/xử lý được bao nhiêu. Mọi số để `<cần đo>` tới kh
 | G4 | **Làm giàu phân tán:** `enrich_jobs` xử lý bao nhiêu tin/giây; tăng số phần (`--partitions`) và executor thì nhanh lên thế nào | log `enrich_jobs` (tin/s), Spark UI | đường cong tốc độ theo số lõi; chạy tăng dần chỉ xử lý tin mới |
 | G5 | **Đường luồng:** replay tin 2026 ở 50/200/500 tin/giây – độ trễ tới bronze, lag của consumer | `replay-tinix.sh`, Grafana (Kafka lag), `benchmark-batch-vs-streaming.sh` | trễ p95 < 60 s ở 200 tin/giây (`<cần đo>`) |
 | G6 | **Bố cục Iceberg ở cỡ lớn:** đọc gold theo năm khi silver có/không sắp xếp, có/không `bucket(16, job_uid)` | `bench-layout.sh` trên bảng Tinix | số file đọc giảm, thời gian truy vấn ghi lại |
+| G8 | **Chịu lỗi streaming:** giết driver `bronze_jobs` giữa lúc replay (kill), và tự sập đúng sau commit Iceberg trước checkpoint (crash) | `scripts/test-exactly-once.sh … kill` / `… crash` | bronze ghi thêm = số message replay, 0 dòng trùng; kịch bản crash có ≥ 1 batch "bỏ qua" |
+| G9 | **Phục hồi bảng bằng snapshot:** xóa nhầm nửa bảng gold rồi rollback | `scripts/demo-time-travel.sh` | số dòng sau rollback = trước lỗi |
 | G7 | **Gold theo năm khớp WM:** top kỹ năng theo ngành và năm, xu hướng 2022 → 2025 | `gold.mart_skill_demand_yearly` vs `docs/danh-gia-wm.md` của WM | cùng chiều với WM ở các kỹ năng WM gọi là "tăng/giảm" (khác biệt do ngành công ty ≠ ngành phân loại – ghi rõ) |
 
 ## 2. Cách chạy
@@ -31,6 +33,8 @@ lưu trữ/xử lý được bao nhiêu. Mọi số để `<cần đo>` tới kh
 | 8 | T1 | `bash deploy/data/replay-tinix.sh 0 200` | gửi hết tin 2026 (G5) |
 | 9 | trình duyệt | Airflow → Trigger `joblens_pipeline` | 7 task xanh; `enrich_jobs` chỉ xử lý tin 2026 vừa vào (G4 tăng dần) |
 | 10 | T1 | `bash scripts/trino.sh "SELECT * FROM iceberg.gold.mart_skill_demand_yearly WHERE category_source = 'ALL' AND yoy_significant ORDER BY abs(yoy_change) DESC LIMIT 20"` | danh sách kỹ năng tăng/giảm có ý nghĩa (G7) |
+| 11 | T1 (dừng streaming ở T2 trước: Ctrl+C rồi `kubectl delete pod -n compute -l spark-role=driver`) | `bash scripts/test-exactly-once.sh 3000 50 20 kill` rồi `bash scripts/test-exactly-once.sh 3000 50 20 crash` (streaming phải đang tắt) | cả hai in "ĐẠT" (G8) |
+| 12 | T1 | `bash scripts/demo-time-travel.sh gold.mart_skill_demand_yearly` | "ĐẠT: bảng về đúng trạng thái trước lỗi" (G9) |
 
 ## 3. Kết quả
 
@@ -45,6 +49,8 @@ lưu trữ/xử lý được bao nhiêu. Mọi số để `<cần đo>` tới kh
 | G5 | `<cần đo>` | |
 | G6 | `<cần đo>` | |
 | G7 | `<cần đo>` | |
+| G8 | `<cần đo>` | |
+| G9 | `<cần đo>` | |
 
 ## 4. Rủi ro đã biết
 

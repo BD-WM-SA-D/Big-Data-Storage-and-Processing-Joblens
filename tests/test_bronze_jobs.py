@@ -156,3 +156,67 @@ def test_topic_pattern():
         "jobs.raw.topcv.v2",
     ]:
         assert not pat.fullmatch(t)
+
+
+# ---------- exactly-once: khóa micro-batch và ghi một lần ----------
+
+
+class _FakeWriter:
+    def __init__(self, log):
+        self.log, self.opts = log, {}
+
+    def option(self, k, v):
+        self.opts[k] = v
+        return self
+
+    def append(self):
+        self.log.append(self.opts)
+
+
+class _FakeDF:
+    def __init__(self, committed: set[str]):
+        self.writes: list[dict] = []
+        outer = self
+
+        class _Session:
+            def sql(self, q):
+                key = q.split("= '")[1].split("'")[0]
+
+                class R:
+                    def take(self, n):
+                        return [1] if key in committed else []
+
+                return R()
+
+        self.sparkSession = _Session()
+        self._outer = outer
+
+    def writeTo(self, table):
+        return _FakeWriter(self.writes)
+
+
+def test_append_once_skips_batch_already_in_snapshots_and_tags_new_ones():
+    df = _FakeDF(committed={"q1:7"})
+    assert bronze_jobs.append_once(df, "t", "q1:7") is False and df.writes == []
+    assert bronze_jobs.append_once(df, "t", "q1:8") is True
+    assert df.writes == [{"snapshot-property.joblens.stream-batch": "q1:8"}]
+    # không có query id: vẫn ghi (at-least-once) thay vì bỏ sót
+    assert bronze_jobs.append_once(df, "t", None) is True and df.writes[-1] == {}
+
+
+def test_stream_batch_key_is_query_id_inside_foreach_batch(spark, tmp_path):
+    """Spark đặt sql.streaming.queryId làm local property của luồng chạy foreachBatch – khóa ổn định qua restart."""
+    seen: list[str | None] = []
+
+    def capture(batch, batch_id):
+        seen.append(bronze_jobs.stream_batch_key(batch.sparkSession, batch_id))
+
+    q = (
+        spark.readStream.format("rate").option("rowsPerSecond", 5).load()
+        .writeStream.foreachBatch(capture)
+        .option("checkpointLocation", str(tmp_path / "ck"))
+        .trigger(availableNow=True)
+        .start()
+    )  # fmt: skip
+    q.awaitTermination(60)
+    assert seen and all(k and k.startswith(f"{q.id}:") for k in seen)
