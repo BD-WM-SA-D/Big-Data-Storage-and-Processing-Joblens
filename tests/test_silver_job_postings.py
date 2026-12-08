@@ -180,3 +180,8 @@ def test_chunks_split_jobs_disjointly(spark):
             seen[r["job_uid"]] = r.asDict()
     assert seen == whole
     assert S.chunk(bronze, 1, 0) is bronze
+
+
+def test_cli_accepts_chunks():
+    assert S.parse_args([]).chunks == 1
+    assert S.parse_args(["--chunks", "8", "--full"]).chunks == 8

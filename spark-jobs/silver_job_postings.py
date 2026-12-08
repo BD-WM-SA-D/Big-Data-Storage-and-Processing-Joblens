@@ -231,9 +231,7 @@ def merge_chunk(spark: SparkSession, bronze: DataFrame):
     return n, stats
 
 
-def main(argv: list[str] | None = None) -> None:
-    import bronze_jobs
-
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="bronze.jobs_raw → silver.job_postings + snapshot"
     )
@@ -249,7 +247,19 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument(
         "--snapshot-date", default=None, help="Ngày snapshot (mặc định hôm nay, UTC)"
     )
-    args = p.parse_args(argv)
+    p.add_argument(
+        "--chunks",
+        type=int,
+        default=1,
+        help="Chia phần bronze mới thành N nhóm job_uid, MERGE từng nhóm (nạp lớn: 8)",
+    )
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    import bronze_jobs
+
+    args = parse_args(argv)
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
