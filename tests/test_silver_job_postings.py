@@ -166,3 +166,17 @@ def test_merge_sql_updates_all_columns():
         if c not in ("job_uid", "first_seen_ts"):
             assert f"{c} = s.{c}" in S.MERGE_SQL, c
     assert "LEAST(t.first_seen_ts, s.first_seen_ts)" in S.MERGE_SQL
+
+
+def test_chunks_split_jobs_disjointly(spark):
+    """--chunks: mỗi job_uid nằm trong đúng một nhóm, ghép các nhóm lại bằng một lần xử lý toàn bộ."""
+    recs = fixtures()
+    bronze = bronze_df(spark, recs + recs, list(range(2 * len(recs))))
+    whole = {r["job_uid"]: r.asDict() for r in S.build_updates(bronze, NOW).collect()}
+    seen: dict[str, dict] = {}
+    for i in range(3):
+        for r in S.build_updates(S.chunk(bronze, 3, i), NOW).collect():
+            assert r["job_uid"] not in seen
+            seen[r["job_uid"]] = r.asDict()
+    assert seen == whole
+    assert S.chunk(bronze, 1, 0) is bronze

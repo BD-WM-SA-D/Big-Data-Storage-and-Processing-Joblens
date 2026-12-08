@@ -195,6 +195,42 @@ WHEN NOT MATCHED THEN INSERT *
 """
 
 
+def chunk(bronze: DataFrame, chunks: int, i: int) -> DataFrame:
+    """Nhóm thứ i trong chunks nhóm job_uid rời nhau (cùng source + source_job_id → cùng nhóm)."""
+    if chunks <= 1:
+        return bronze
+    return bronze.filter(
+        F.pmod(F.xxhash64("source", "source_job_id"), F.lit(chunks)) == i
+    )
+
+
+def merge_chunk(spark: SparkSession, bronze: DataFrame):
+    """MERGE một phần bronze vào silver; trả (số tin, thống kê thiếu trường)."""
+    from pyspark import StorageLevel
+
+    # Giữ trên đĩa: đọc ba lần (đếm, MERGE, thống kê) mà một năm Tinix không vừa RAM executor (bài học bulk load 2025)
+    updates = build_updates(bronze).persist(StorageLevel.DISK_ONLY)
+    n = updates.count()
+    updates.createOrReplaceTempView("silver_updates")
+    spark.sql(MERGE_SQL)
+    stats = updates.agg(
+        F.sum(F.when(F.size("location_codes") == 0, 1).otherwise(0)).alias(
+            "no_location"
+        ),
+        F.sum(
+            F.when(
+                F.col("salary_min_vnd").isNull()
+                & F.col("salary_max_vnd").isNull()
+                & ~F.col("salary_is_negotiable"),
+                1,
+            ).otherwise(0)
+        ).alias("salary_unparsed"),
+        F.sum(F.when(F.col("level_code").isNull(), 1).otherwise(0)).alias("no_level"),
+    ).first()
+    updates.unpersist()
+    return n, stats
+
+
 def main(argv: list[str] | None = None) -> None:
     import bronze_jobs
 
@@ -235,32 +271,21 @@ def main(argv: list[str] | None = None) -> None:
     if new_mark is None:
         log.info("không có dòng bronze mới sau mốc %s", mark)
     else:
-        updates = build_updates(bronze).persist()
-        n = updates.count()
-        updates.createOrReplaceTempView("silver_updates")
-        spark.sql(MERGE_SQL)
-        stats = updates.agg(
-            F.sum(F.when(F.size("location_codes") == 0, 1).otherwise(0)).alias(
-                "no_location"
-            ),
-            F.sum(
-                F.when(
-                    F.col("salary_min_vnd").isNull()
-                    & F.col("salary_max_vnd").isNull()
-                    & ~F.col("salary_is_negotiable"),
-                    1,
-                ).otherwise(0)
-            ).alias("salary_unparsed"),
-            F.sum(F.when(F.col("level_code").isNull(), 1).otherwise(0)).alias(
-                "no_level"
-            ),
-        ).first()
+        # Chia phần bronze mới thành args.chunks nhóm job_uid rời nhau (băm source:source_job_id) và MERGE từng nhóm:
+        # bộ nhớ mỗi lần chỉ cần cho 1/chunks dữ liệu. Kết quả giống hệt một MERGE vì một job_uid chỉ nằm trong một
+        # nhóm. Mốc bronze chỉ dời khi mọi nhóm xong; chạy lại sau lỗi thì MERGE lại nhóm đã xong – không sinh trùng.
+        totals = {"n": 0, "no_location": 0, "salary_unparsed": 0, "no_level": 0}
+        for i in range(args.chunks):
+            n, stats = merge_chunk(spark, chunk(bronze, args.chunks, i))
+            totals["n"] += n
+            for k in ("no_location", "salary_unparsed", "no_level"):
+                totals[k] += stats[k] or 0
+            log.info("nhóm %s/%s: MERGE %s tin", i + 1, args.chunks, n)
         log.info("MERGE %s tin (mốc bronze %s → %s); không xác định địa điểm %s, lương không đọc được %s, chưa có cấp bậc %s",
-                 n, mark, new_mark, stats["no_location"], stats["salary_unparsed"], stats["no_level"])  # fmt: skip
+                 totals["n"], mark, new_mark, totals["no_location"], totals["salary_unparsed"], totals["no_level"])  # fmt: skip
         spark.sql(
             f"ALTER TABLE {SILVER} SET TBLPROPERTIES ('{WATERMARK_PROP}' = '{new_mark.isoformat()}')"
         )
-        updates.unpersist()
 
     spark.sql(f"""
         UPDATE {SILVER} SET is_active = false, updated_ts = current_timestamp()

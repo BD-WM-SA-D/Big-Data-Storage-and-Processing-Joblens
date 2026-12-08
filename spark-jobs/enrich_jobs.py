@@ -265,8 +265,11 @@ def main(argv: list[str] | None = None) -> None:
             F.col("updated_ts") >= F.to_timestamp(F.lit(args.changed_since))
         )
     n_parts = args.partitions or 4 * spark.sparkContext.defaultParallelism
-    # chia đều theo job_uid (băm) để các worker Python có lượng việc như nhau; cache vì đọc hai lần (kỹ năng, đãi ngộ)
-    jobs = jobs.repartition(n_parts, "job_uid").cache()
+    # chia đều theo job_uid (băm) để các worker Python có lượng việc như nhau; giữ trên đĩa vì đọc hai lần (kỹ năng,
+    # đãi ngộ) mà toàn bộ mô tả Tinix không vừa RAM executor
+    from pyspark import StorageLevel
+
+    jobs = jobs.repartition(n_parts, "job_uid").persist(StorageLevel.DISK_ONLY)
     n_jobs = jobs.count()
     log.info(
         "%s tin cần xử lý (%s phần, %s), thư viện WM @ %s",

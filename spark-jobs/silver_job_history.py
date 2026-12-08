@@ -245,12 +245,15 @@ def main(argv: list[str] | None = None) -> None:
         log.info("không có dòng bronze mới sau mốc %s – lịch sử giữ nguyên", mark)
         return
 
-    touched = fresh.select("job_uid").distinct().persist()
+    from pyspark import StorageLevel
+
+    # trên đĩa, không trong RAM: nạp lớn (Tinix ~560 nghìn tin) không vừa bộ nhớ executor
+    touched = fresh.select("job_uid").distinct().persist(StorageLevel.DISK_ONLY)
     n_touched = touched.count()
     crawls = bronze.join(touched, "job_uid", "left_semi").drop("job_uid")
     new = build_history(crawl_states(crawls))
     current = spark.table(HISTORY).join(touched, "job_uid", "left_semi")
-    changes = merge_changes(new, current).persist()
+    changes = merge_changes(new, current).persist(StorageLevel.DISK_ONLY)
     ops = {
         r["_op"]: r["n"]
         for r in changes.groupBy("_op").agg(F.count("*").alias("n")).collect()
