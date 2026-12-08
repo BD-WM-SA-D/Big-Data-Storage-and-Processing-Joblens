@@ -248,6 +248,9 @@ def _filesystem(input_uri: str):
         or os.environ.get("JOBLENS_S3_SECRET_ACCESS_KEY"),
         region=os.environ.get("JOBLENS_S3_REGION", "us-east-1"),
         force_virtual_addressing=False,
+        # SeaweedFS có thể khởi động lại giữa chừng khi máy quá tải (lần chạy 08/12: liveness probe hỏng, mọi task
+        # báo "Could not connect" và job dừng). Thử lại có giãn cách thay vì để task hỏng 4 lần rồi bỏ cả job.
+        retry_strategy=fs.AwsStandardS3RetryStrategy(max_attempts=10),
     )
     return s3, input_uri.removeprefix("s3://")
 
@@ -278,7 +281,7 @@ def list_row_groups(input_uri: str) -> list[tuple[str, int]]:
 
 
 def _read_messages(input_uri: str, years: list[int], limit: int = 0):
-    """mapInPandas: mỗi dòng vào là (file, row group) → đọc row group đó từ S3 theo lô 2.000 dòng, lọc năm và tin
+    """mapInPandas: mỗi dòng vào là (file, row group) → đọc row group đó từ S3 theo lô 1.000 dòng, lọc năm và tin
     có tiêu đề, đổi sang bản ghi kiểu Kafka. limit (chỉ để thử) áp cho từng task."""
     wanted = {int(y) for y in years}
 
@@ -292,7 +295,7 @@ def _read_messages(input_uri: str, years: list[int], limit: int = 0):
                 taken = 0
                 with fs.open_input_file(path) as f:
                     for batch in pq.ParquetFile(f).iter_batches(
-                        batch_size=2000, row_groups=[int(rg)], columns=COLUMNS
+                        batch_size=1000, row_groups=[int(rg)], columns=COLUMNS
                     ):
                         rows = [
                             r
