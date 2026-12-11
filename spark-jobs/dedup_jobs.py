@@ -38,9 +38,7 @@ RULE_SOURCES = ("tinix",)  # luật của WM viết cho Tinix; nguồn khác m�
 MIN_TEMPLATE_CHARS = 100  # WM: trùng mẫu chỉ xét khi mô tả ≥ 100 ký tự
 # mốc updated_ts lớn nhất của silver lần chạy trước (thuộc tính bảng job_dedup) – silver không đổi thì bỏ qua cả job
 SOURCE_MARK_PROP = "joblens.dedup.silver_mark"
-KEYS_SCHEMA = (
-    "job_uid string, source string, year int, order_key long, full_key string, tpl_key string"
-)
+KEYS_SCHEMA = "job_uid string, source string, year int, order_key long, full_key string, tpl_key string"
 
 log = logging.getLogger("dedup_jobs")
 
@@ -69,15 +67,16 @@ def wm_keys(pdf, nfc, low):
     import pandas as pd
 
     title, company, desc, req = (
-        nfc(pdf[c])
-        for c in ("title", "company_name", "description", "requirements")
+        nfc(pdf[c]) for c in ("title", "company_name", "description", "requirements")
     )
     full = low(title) + "|" + low(company) + "|" + low(desc)
     tpl = low(desc) + "|" + low(req)
     long_enough = desc.str.len() >= MIN_TEMPLATE_CHARS
     # dựng tay thay cho .where(..., None): pandas đổi None thành NaN, sang Spark thành chuỗi "nan" – mọi mô tả ngắn
     # sẽ rơi chung một nhóm trùng mẫu (lỗi bắt được bằng kiểm thử)
-    tpl_hash = [_sha1(t) if ok else None for t, ok in zip(tpl, long_enough, strict=True)]
+    tpl_hash = [
+        _sha1(t) if ok else None for t, ok in zip(tpl, long_enough, strict=True)
+    ]
     return full.map(_sha1), pd.Series(tpl_hash, index=pdf.index, dtype=object)
 
 
@@ -176,7 +175,9 @@ WHEN NOT MATCHED BY SOURCE THEN DELETE
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(description="Bỏ trùng tin theo luật tinix/clean.py của Web Mining")
+    p = argparse.ArgumentParser(
+        description="Bỏ trùng tin theo luật tinix/clean.py của Web Mining"
+    )
     p.add_argument(
         "--full",
         action="store_true",
@@ -210,8 +211,7 @@ def main(argv: list[str] | None = None) -> None:
     # Luật bỏ trùng là toàn cục (một tin mới có thể đổi đại diện của cả nhóm) nên tính lại trên cả kho; chỉ chạy khi
     # silver có tin đổi từ lần trước hoặc commit luật WM đổi – DAG chạy mỗi giờ phần lớn sẽ bỏ qua ở đây.
     props = {
-        r["key"]: r["value"]
-        for r in spark.sql(f"SHOW TBLPROPERTIES {DEDUP}").collect()
+        r["key"]: r["value"] for r in spark.sql(f"SHOW TBLPROPERTIES {DEDUP}").collect()
     }
     silver_mark = spark.table(SOURCE_TABLE).agg(F.max("updated_ts")).first()[0]
     mark_now = f"{silver_mark.isoformat() if silver_mark else 'empty'}|{version}"
@@ -223,9 +223,9 @@ def main(argv: list[str] | None = None) -> None:
         "job_uid",
         "source",
         "source_job_id",
-        F.year(
-            F.coalesce(F.col("posted_date"), F.to_date("first_seen_ts"))
-        ).alias("year"),
+        F.year(F.coalesce(F.col("posted_date"), F.to_date("first_seen_ts"))).alias(
+            "year"
+        ),
         "title",
         "company_name",
         "description",
@@ -275,9 +275,9 @@ def main(argv: list[str] | None = None) -> None:
         .groupBy("year")
         .agg(
             F.count("*").alias("rows"),
-            F.sum(F.when(F.col("job_uid") == F.col("dup_group_id"), 1).otherwise(0)).alias(
-                "unique"
-            ),
+            F.sum(
+                F.when(F.col("job_uid") == F.col("dup_group_id"), 1).otherwise(0)
+            ).alias("unique"),
         )
         .orderBy("year")
         .collect()

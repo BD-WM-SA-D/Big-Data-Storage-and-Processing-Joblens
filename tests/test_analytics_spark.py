@@ -140,3 +140,15 @@ def test_plan_checks_detect_pushdown():
     assert not A.plan_checks({"partition_pruning": "Filter (ingest_ts >= 1)"})[
         "bronze_filter_pushed"
     ]
+
+
+def test_job_rows_keeps_only_needed_columns(spark):
+    """job_rows được cache: phải bỏ cột văn bản lớn của silver trước khi cache (executor OOMKilled 11/12/2026)."""
+    silver = spark.createDataFrame(
+        [("u1", "tinix", ["01"], 10, 20, "mid", 2.0, "mô tả rất dài " * 100)],
+        "job_uid string, source string, location_codes array<string>, salary_min_vnd long, salary_max_vnd long, "
+        "level_code string, experience_min_years double, description string",
+    )
+    out = A.job_rows(silver)
+    assert out.columns == [*A.JOB_COLUMNS, "salary_mid_vnd"]
+    assert out.first()["salary_mid_vnd"] == 15.0

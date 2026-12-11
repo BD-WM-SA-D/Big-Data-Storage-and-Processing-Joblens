@@ -80,14 +80,21 @@ def trimmed_mean(v: pd.Series) -> float:
 
 
 # ------------------------------------------------------------------ các bước phân tích
+JOB_COLUMNS = ("job_uid", "level_code", "experience_min_years", "location_codes")
+
+
 def job_rows(silver: DataFrame) -> DataFrame:
-    """Một dòng mỗi tin (trừ synthetic) + lương trung điểm."""
+    """Một dòng mỗi tin (trừ synthetic) + lương trung điểm – CHỈ các cột phân tích cần.
+
+    Kết quả được persist và dùng lại nhiều lần. Spark không tự bỏ cột thừa của DataFrame đã cache: trước 11/12/2026
+    hàm trả cả dòng silver (mô tả, yêu cầu, quyền lợi – vài KB mỗi tin), với ~600 nghìn tin Tinix executor bị
+    OOMKilled khi cache. Chọn cột TRƯỚC khi cache (bài học 2.6)."""
     smin, smax = F.col("salary_min_vnd"), F.col("salary_max_vnd")
     mid = F.when(smin.isNotNull() & smax.isNotNull(), (smin + smax) / 2).otherwise(
         F.coalesce(smin, smax)
     )
-    return silver.filter(F.col("source") != "synthetic").withColumn(
-        "salary_mid_vnd", mid.cast("double")
+    return silver.filter(F.col("source") != "synthetic").select(
+        *JOB_COLUMNS, mid.cast("double").alias("salary_mid_vnd")
     )
 
 

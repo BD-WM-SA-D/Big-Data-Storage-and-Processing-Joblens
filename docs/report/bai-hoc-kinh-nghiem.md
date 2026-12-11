@@ -90,6 +90,16 @@ nguyên văn giữa các báo cáo).
 - **Giải pháp:** profile `lite` chạy local mode (`EXECUTORS=0`, một pod) cho máy 8 GB; DAG xếp các task Spark tuần tự.
 - **Điều rút ra:** overhead bộ nhớ của PySpark (tiến trình Python cạnh JVM) đáng kể – phải tính vào khi đặt limit pod.
 
+### 2.5. Cache cả dòng thay vì chỉ cột cần (2026-12-11)
+
+- **Vấn đề:** `spark_analytics` chạy tốt với ~50 nghìn tin, nhưng với ~600 nghìn tin Tinix executor bị `OOMKilled`
+  4 lần sau 17 phút. Hàm `job_rows` lọc silver rồi `persist` – nguyên dòng, gồm mô tả, yêu cầu, quyền lợi (vài KB mỗi
+  tin), trong khi phân tích chỉ dùng 5 cột.
+- **Đã thử:** (a) tăng bộ nhớ executor – che vấn đề, tốn RAM máy; (b) bỏ cache – mỗi phép tổng hợp đọc lại silver.
+- **Giải pháp:** `select` đúng 5 cột trước khi `persist` (Spark tự bỏ cột thừa khi đọc Parquet/Iceberg, nhưng không
+  bỏ cột của DataFrame đã cache); thêm bộ nhớ ngoài heap cho grouped pandas UDF. Kiểm thử khóa danh sách cột.
+- **Điều rút ra:** chiếu cột (projection) trước khi cache; cache là "chụp" nguyên kế hoạch tại điểm đó.
+
 ### 2.4. OOMKilled vì bộ nhớ ngoài heap, không phải heap (2026-12-08, `83f079f`, `055b4a8`)
 
 - **Vấn đề:** nạp Tinix năm 2025 (160.382 tin) và chạy `silver_job_postings` trên ~600 nghìn tin: pod executor bị

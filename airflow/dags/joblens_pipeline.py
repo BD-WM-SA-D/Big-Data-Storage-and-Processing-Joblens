@@ -155,7 +155,7 @@ with DAG(
 
     quality = spark_task("gx_validate_silver", "gx_silver")
 
-    analytics = spark_task("spark_analytics", "analytics_spark")
+    analytics = spark_task("spark_analytics", "analytics_spark", **js.HEAVY_MEMORY)
 
     maintenance = spark_task("iceberg_maintenance", "maintenance_iceberg")
 
