@@ -334,15 +334,36 @@ def _read_messages(input_uri: str, years: list[int], limit: int = 0):
 
 
 def read_live(input_uri: str, years: Iterable[int], limit: int = 0) -> list[dict]:
-    """Đọc tin của các năm `years` (chỉ cột cần, lọc đẩy xuống parquet), theo thứ tự id – thứ tự replay cố định."""
-    import pyarrow.compute as pc
+    """Tin có tiêu đề của các năm `years`, theo thứ tự id (thứ tự replay cố định), tối đa `limit` tin (0 = tất cả).
 
-    data = _open_parquet(input_uri)
-    table = data.to_table(columns=COLUMNS, filter=pc.field("year").isin(list(years)))
-    table = table.sort_by("id")
+    Đọc hai lượt để pod replay (limit 1,5 GiB) không phải giữ cả năm văn bản trong RAM: lượt 1 chỉ đọc id, năm,
+    tiêu đề để chọn tin; lượt 2 đọc từng row group, giữ đúng các tin đã chọn. Trước 11/12/2026 đọc thẳng cả năm 2026
+    với mọi cột văn bản rồi mới cắt `limit` – pod bị OOMKilled khi chạy test-exactly-once."""
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    years = [int(y) for y in years]
+    keys = _open_parquet(input_uri).to_table(
+        columns=["id", "year", "job_title"], filter=pc.field("year").isin(years)
+    )
+    titles = pc.utf8_trim_whitespace(pc.fill_null(keys["job_title"], ""))
+    keys = keys.filter(pc.greater(pc.utf8_length(titles), 0)).sort_by("id")
     if limit:
-        table = table.slice(0, limit)
-    return [r for r in table.to_pylist() if (r.get("job_title") or "").strip()]
+        keys = keys.slice(0, limit)
+    order = {i: n for n, i in enumerate(keys["id"].to_pylist())}
+    if not order:
+        return []
+    rows: list[dict] = []
+    fs, _ = _filesystem(input_uri)
+    for path, rg in list_row_groups(input_uri):
+        with fs.open_input_file(path) as f:
+            for batch in pq.ParquetFile(f).iter_batches(
+                batch_size=1000, row_groups=[rg], columns=COLUMNS
+            ):
+                rows.extend(r for r in batch.to_pylist() if r["id"] in order)
+        if len(rows) >= len(order):
+            break
+    return sorted(rows, key=lambda r: order[r["id"]])
 
 
 def main(argv: list[str] | None = None) -> None:

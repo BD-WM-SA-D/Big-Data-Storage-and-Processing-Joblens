@@ -157,3 +157,23 @@ def test_count_without_title_counts_blank_titles(tmp_path):
     )
     assert tinix.count_without_title(str(tmp_path), [2024]) == 1
     assert tinix.count_without_title(str(tmp_path), [2024, 2025]) == 2
+
+
+def test_read_live_orders_by_id_skips_blank_titles_and_limits(tmp_path):
+    """Đường luồng: chọn tin theo id qua nhiều row group, bỏ tin không tiêu đề, cắt limit SAU khi bỏ."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    cols = {c: [] for c in tinix.COLUMNS}
+    for i, (year, title) in enumerate(
+        [(2026, "C"), (2025, "x"), (2026, " "), (2026, "A"), (2026, "B"), (2026, "D")]
+    ):
+        for c in tinix.COLUMNS:
+            cols[c].append(None)
+        cols["id"][-1] = [5, 1, 2, 3, 4, 6][i]
+        cols["year"][-1] = year
+        cols["job_title"][-1] = title
+    pq.write_table(pa.table(cols), tmp_path / "part-000.parquet", row_group_size=2)
+    rows = tinix.read_live(str(tmp_path), [2026], limit=3)
+    assert [(r["id"], r["job_title"]) for r in rows] == [(3, "A"), (4, "B"), (5, "C")]
+    assert [r["id"] for r in tinix.read_live(str(tmp_path), [2026])] == [3, 4, 5, 6]

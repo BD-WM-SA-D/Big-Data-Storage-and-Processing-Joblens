@@ -63,6 +63,16 @@ echo "==> 2/6 Replay $N tin, $RATE tin/giây (nền)"
 bash deploy/data/replay-tinix.sh "$N" "$RATE" >"$LOGR" 2>&1 &
 REPLAY=$!
 
+# replay-tinix.sh có thể build lại image (~2 phút) và đọc parquet trước khi gửi tin đầu tiên: chờ tin đầu vào bronze
+# rồi mới tính giờ – lần chạy 11/12/2026 giết driver khi replay chưa gửi gì nên kết quả vô nghĩa ("đã ghi 0/3000")
+echo "    chờ tin đầu tiên của lượt replay vào bronze…"
+for _ in $(seq 1 150); do
+  [ "$(bronze_n)" -gt "$B0" ] && break
+  kill -0 "$REPLAY" 2>/dev/null || { echo "replay dừng trước khi gửi – xem $LOGR"; exit 1; }
+  sleep 4
+done
+[ "$(bronze_n)" -gt "$B0" ] || { echo "sau 10 phút bronze chưa nhận tin nào – xem $LOGR"; exit 1; }
+
 if [ "$MODE" = kill ]; then
   echo "==> 3/6 Sau ${KILL_AFTER} s: giết driver (mô phỏng sập máy – không cho dừng êm)"
   sleep "$KILL_AFTER"
@@ -70,7 +80,7 @@ if [ "$MODE" = kill ]; then
   kubectl delete -n "$NS" "$D" --grace-period=0 --force >/dev/null 2>&1 || true
 else
   echo "==> 3/6 Chờ job tự sập sau khi ghi $(( N / 3 )) dòng"
-  for _ in $(seq 1 120); do [ -z "$(driver)" ] && break; sleep 2; done
+  for _ in $(seq 1 300); do [ -z "$(driver)" ] && break; sleep 2; done
   B_KILL=$(bronze_n)
 fi
 echo "    lúc sập: bronze đã ghi $(( B_KILL - B0 ))/$N"
