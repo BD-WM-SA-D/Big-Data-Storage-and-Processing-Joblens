@@ -57,6 +57,11 @@ Cả pipeline (8 task, DAG tuần tự) lần đầu xanh trọn trên dữ li�
 silver 1 m 16 s · history 35 s · GX ~2 m · dedup 37 s · enrich ~18 m · dbt 1 m 29 s · spark_analytics ~17 m ·
 bảo trì ~3 m 24 s. Bỏ trùng theo luật WM: 452.001 tin đại diện (WM 452.033).
 
+Lần chạy thường sau đó (11/12 22:20 → 22:58, có 6.000 tin replay của thử chịu lỗi): **38 phút 12 giây**. Phần tăng
+dần chạy đúng – `enrich_jobs` 1 m 33 s (so với ~18 m khi tính lại toàn bộ). `spark_analytics` 20 m 28 s là phần lớn
+nhất vì CrossValidator của MLlib fit 12 mô hình trên toàn bộ tin có lương mỗi lần chạy → từ commit sau, mô hình huấn
+luyện trên mẫu băm 100 nghìn tin (`MODEL_MAX_ROWS`); thời gian sau sửa `<cần đo>`.
+
 ## 4. Rủi ro đã biết
 
 - RAM máy dev: parquet Tinix có cột văn bản dài; bước 3 và 6 có thể cần `DRIVER_MEMORY=3g` và profile `full`. Hết RAM

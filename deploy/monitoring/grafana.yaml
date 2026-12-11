@@ -21,6 +21,13 @@ data:
         basicAuth: false
         jsonData:
           enableImpersonation: false
+      # cảnh báo và số đo pod/máy (deploy/monitoring/prometheus-values.yaml); chưa cài Prometheus thì datasource báo lỗi
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus-server.monitoring.svc.cluster.local
+        editable: false
   dashboards.yaml: |
     apiVersion: 1
     providers:

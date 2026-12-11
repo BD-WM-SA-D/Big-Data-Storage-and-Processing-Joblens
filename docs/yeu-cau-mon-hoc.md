@@ -130,7 +130,7 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 | 4 | Lưu trữ: định dạng, phân vùng, nén, dữ liệu nóng/lạnh | 4.1–4.2 | Số file trước/sau compaction (`<cần đo>`) |
 | 5 | Tích hợp hệ thống: khám phá dịch vụ, xử lý lỗi, circuit breaker, cân bằng tải | 5.1–5.3 | SQLPad nghe sai cổng do biến môi trường của Service Kubernetes; Trino lưu lược đồ MongoDB đoán từ collection rỗng |
 | 6 | Tối ưu hiệu năng: cache, tối ưu truy vấn, cấp phát tài nguyên, nút thắt | 6.0–6.2 | |
-| 7 | Giám sát và gỡ lỗi: metrics, cảnh báo, gom log, tìm nguyên nhân gốc | 7.1–7.2 | |
+| 7 | Giám sát và gỡ lỗi: metrics, cảnh báo, gom log, tìm nguyên nhân gốc | 7.1–7.2; lỗi OOMKilled ở `van-hanh-tinix.md` mục 2 | Prometheus + 6 quy tắc cảnh báo (`deploy/monitoring/prometheus-values.yaml`, 11/12) – 🧪 chưa thấy cảnh báo bật trên cụm |
 | 8 | Mở rộng: ngang/dọc, tự động, dự trù tài nguyên, chi phí | 8.1 | |
 | 9 | Chất lượng dữ liệu và kiểm thử: kiểm tra hợp lệ, unit, tích hợp, hiệu năng | 9.1–9.2 | Thí nghiệm nhiễu: đo precision/recall (mục 6) |
 | 10 | Bảo mật và quản trị: phân quyền, mã hóa, nhật ký kiểm toán, tuân thủ | 10.1–10.2 | Công cụ sửa dữ liệu dùng user ứng dụng, mật khẩu trong Secret |
@@ -172,5 +172,5 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 | 15 | **T2** – gold tăng dần (dbt `incremental`) + mart mới, đo dựng lại toàn bộ vs tăng dần | Góp ý giảng viên; L04, L09 | ✅ full-refresh 5,6 s, tăng dần 2,8 s / 0 dòng ([`../benchmarks/incremental_gold.md`](../benchmarks/incremental_gold.md)); sau một lần sửa lương chỉ tính lại 62/451 và 3/12 dòng |
 | 16 | **T6** – sort order / partition evolution trên silver, đo byte/file Trino quét | Góp ý giảng viên; L03 | ✅ bronze 11 → 6 file ứng viên, Trino 10,29 → 7,34 MB; history 2,90 MB → 191,85 kB ([`../benchmarks/layout_iceberg.md`](../benchmarks/layout_iceberg.md)) |
 | 17 | T4 phiên + phễu trên `events.user.v1`; T3 replay Kappa vào nhánh Iceberg (sau khi kiểm tra retention); T5 tỷ giá theo ngày | Góp ý giảng viên; L08, L09 | ⬜ |
-| 18 | Production: Kafka 3 broker + demo hỏng broker (P1), job cảnh báo việc làm (P2), MongoDB replica set (P3), SLO p99,9 (P4), Prometheus + cảnh báo, GitHub Actions | Góp ý giảng viên (production); L06, L08 | ⬜ |
+| 18 | Production: Kafka 3 broker + demo hỏng broker (P1), job cảnh báo việc làm (P2), MongoDB replica set (P3), SLO p99,9 (P4), Prometheus + cảnh báo, GitHub Actions | Góp ý giảng viên (production); L06, L08 | Prometheus + cảnh báo 🧪 (chưa có Alertmanager/kênh gửi); GitHub Actions ✅ (`.github/workflows/ci.yml`); còn lại ⬜ |
 | 19 | **Thí nghiệm F – dữ liệu crawl thật** qua Kafka → bronze → silver → lịch sử → mô hình WM → gold, đối soát từng tầng ([`thi-nghiem-du-lieu-that.md`](thi-nghiem-du-lieu-that.md)) | Hệ thống hoàn chỉnh; dữ liệu thật | 🧪 đã nhận dữ liệu (28/11), kiểm tra trước khi nạp xong (mục 2 của tài liệu thí nghiệm) – chờ chạy trên cụm |

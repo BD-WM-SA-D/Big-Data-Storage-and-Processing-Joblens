@@ -116,9 +116,21 @@ DRIVER_MEMORY=1g EXECUTOR_MEMORY=1g EXECUTOR_OVERHEAD=2g bash deploy/spark/submi
 DRIVER_MEMORY=1g EXECUTOR_MEMORY=1536m EXECUTOR_OVERHEAD=1536m bash deploy/spark/submit.sh maintenance_iceberg
 ```
 
-## 4. Còn lại sau khi gold xanh
+## 3b. Giám sát (Prometheus, 11/12/2026)
 
-1. Phase G: `bash scripts/test-exactly-once.sh 3000 50 20 kill`, `... crash`, `bash scripts/demo-time-travel.sh gold.mart_skill_demand_yearly`.
-2. Điền số đo vào `docs/thi-nghiem-tinix.md` (G1–G9), thêm dòng `deploy/compat.md`, viết bài học mục 2 vào `docs/report/bai-hoc-kinh-nghiem.md`.
-3. Sửa `AGENTS.md` ở repo `joblens` (`docs/project-plan/templates/agents/big-data.md`): repo này nay ghi `silver.job_skills`, `silver.job_benefits` (contract 0.2.0).
-4. Prometheus + node-exporter + cảnh báo (chưa làm).
+```bash
+bash deploy/monitoring/install.sh      # cài thêm Prometheus + kube-state-metrics + node-exporter; in "SUCCESS" của promtool
+bash scripts/demo-ui.sh                # Prometheus http://localhost:9090/alerts
+```
+
+Sáu cảnh báo, mỗi cái ứng với một lỗi đã gặp ở mục 2: `PodOOMKilled` (2.3, 2.4, 2.10, 2.11, 2.12),
+`PodRestartingOften` (2.10 – Trino 33 lần), `ContainerMemoryNearLimit`, `ComputePodFailed`, `ServiceDown` (2.2, 2.8),
+`NodeMemoryLow`. Không có Alertmanager – xem ở trang `/alerts` hoặc Grafana (datasource Prometheus). Kiểm thử cảnh báo
+bật thật: `<cần đo: chạy một job với EXECUTOR_OVERHEAD=128m cho tới khi OOMKilled, chụp trang /alerts>`.
+
+## 4. Còn lại (cập nhật 11/12/2026)
+
+1. ~~Phase G~~ – xong (`thi-nghiem-tinix.md` G8, G9). ~~compat.md~~ – xong. ~~AGENTS mẫu ở `joblens`~~ – xong (PR #8).
+2. Đo lần chạy DAG thường sau khi lấy mẫu mô hình MLlib (`spark_analytics`): trước 20 m 28 s, sau `<cần đo>`.
+3. Thấy cảnh báo Prometheus bật thật trên cụm (mục 3b).
+4. Báo cáo môn: mục 1–2 bản nháp ở `docs/report/`, còn lại mục 3 (triển khai) và tổng kết.

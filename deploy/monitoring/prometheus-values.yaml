@@ -1,0 +1,126 @@
+# Helm values cho Prometheus 3.17.0 – chart prometheus-community/prometheus 31.2.0. Namespace "monitoring".
+# Bản nhẹ cho máy dev: Prometheus server + kube-state-metrics (trạng thái pod: số lần khởi động lại, lý do chết
+# OOMKilled, limit bộ nhớ) + node-exporter (RAM còn trống của máy). Bộ nhớ container lấy từ cAdvisor của kubelet
+# (job kubernetes-nodes-cadvisor mặc định của chart).
+# Không cài Alertmanager: máy dev không có kênh gửi cảnh báo – cảnh báo xem ở Prometheus (/alerts) và Grafana
+# (datasource Prometheus). Lên cụm thật thì bật alertmanager và cấu hình receiver.
+# Quy tắc cảnh báo ở serverFiles.alerting_rules.yml: viết từ các lỗi gặp thật khi nạp Tinix 08–11/12/2026
+# (docs/van-hanh-tinix.md mục 2) – OOMKilled ngoài heap của executor Spark và Trino, pod khởi động lại liên tục,
+# máy hết RAM.
+
+alertmanager:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+
+kube-state-metrics:
+  enabled: true
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 192Mi
+
+prometheus-node-exporter:
+  enabled: true
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 96Mi
+
+server:
+  global:
+    scrape_interval: 30s
+    evaluation_interval: 30s
+  retention: "3d"
+  persistentVolume:
+    enabled: true
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      memory: 1Gi
+
+serverFiles:
+  alerting_rules.yml:
+    groups:
+      - name: joblens-pods
+        rules:
+          - alert: PodOOMKilled
+            # executor Spark, Trino, pod replay đều từng chết kiểu này (exit 137) – thường do bộ nhớ NGOÀI heap
+            expr: |
+              (increase(kube_pod_container_status_restarts_total[15m]) > 0
+                and on (namespace, pod, container)
+                kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
+              or
+              (kube_pod_container_status_terminated_reason{reason="OOMKilled"} == 1)
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) bị OOMKilled"
+              description: >-
+                Container vượt limit bộ nhớ và bị kernel giết (exit 137). Với Spark: tăng EXECUTOR_OVERHEAD trước khi
+                tăng heap (bài học 2.4); với Trino: xem limit so với heap (bài học 6.3).
+          - alert: PodRestartingOften
+            expr: increase(kube_pod_container_status_restarts_total[1h]) > 3
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }} khởi động lại {{ $value | printf \"%.0f\" }} lần trong 1 giờ"
+              description: >-
+                Trino từng khởi động lại 33 lần trước khi được phát hiện (11/12/2026) – xem
+                kubectl describe pod, mục Last State.
+          - alert: ContainerMemoryNearLimit
+            expr: |
+              max by (namespace, pod, container) (container_memory_working_set_bytes{container!="", container!="POD"})
+                /
+              max by (namespace, pod, container) (kube_pod_container_resource_limits{resource="memory"})
+                > 0.9
+            for: 2m
+            labels:
+              severity: info
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }} dùng {{ $value | humanizePercentage }} limit bộ nhớ"
+              description: Sắp bị OOMKilled nếu tiếp tục tăng.
+          - alert: ComputePodFailed
+            # pod job Spark/dbt của DAG thất bại (KubernetesPodOperator giữ pod lỗi để xem log)
+            expr: sum by (pod) (kube_pod_status_phase{namespace="compute", phase="Failed"}) > 0
+            labels:
+              severity: info
+            annotations:
+              summary: "Pod {{ $labels.pod }} trong compute thất bại"
+              description: >-
+                Xem log: kubectl logs -n compute {{ $labels.pod }}. Cảnh báo hết khi xóa pod lỗi
+                (kubectl delete pod -n compute --field-selector=status.phase=Failed).
+      - name: joblens-services
+        rules:
+          - alert: ServiceDown
+            # các dịch vụ một bản sao mà pipeline phụ thuộc: mất là DAG hỏng
+            expr: |
+              kube_deployment_status_replicas_available{namespace="serving", deployment="trino-coordinator"} < 1
+              or kube_deployment_status_replicas_available{namespace="lakehouse"} < 1
+              or kube_statefulset_status_replicas_ready{namespace=~"ingest|lakehouse|orchestration"} < 1
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.deployment }}{{ $labels.statefulset }} không có bản sao sẵn sàng"
+              description: Trino, SeaweedFS/Lakekeeper, Kafka hoặc Airflow không chạy – các task sau sẽ lỗi "Connection refused".
+      - name: joblens-node
+        rules:
+          - alert: NodeMemoryLow
+            # mọi node k3d chung RAM của WSL: số này là RAM còn trống của cả máy
+            expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "RAM còn trống {{ $value | humanizePercentage }}"
+              description: >-
+                Dưới 10 % RAM trống: job Spark tiếp theo dễ bị OOMKilled. Tắt Airflow khi chạy job nặng bằng tay
+                (bash scripts/demo-mode.sh streaming).

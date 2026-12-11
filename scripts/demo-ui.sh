@@ -40,6 +40,7 @@ fi
 echo "Giao diện demo (Ctrl+C để đóng):"
 forward monitoring grafana            3000 3000 "Grafana"    "/d/joblens-demo"
 forward monitoring kafka-ui           8081 8080 "Kafka UI"   "/ui/clusters/joblens/all-topics"
+forward monitoring prometheus-server  9090 80   "Prometheus" "/alerts"
 forward orchestration airflow-api-server 8082 8080 "Airflow" "/dags/joblens_pipeline"
 forward serving    trino              8080 8080 "Trino"      "/ui/"
 forward lakehouse  lakekeeper         8181 8181 "Lakekeeper" "/ui/"
