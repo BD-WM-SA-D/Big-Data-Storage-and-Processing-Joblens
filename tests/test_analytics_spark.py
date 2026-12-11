@@ -152,3 +152,16 @@ def test_job_rows_keeps_only_needed_columns(spark):
     out = A.job_rows(silver)
     assert out.columns == [*A.JOB_COLUMNS, "salary_mid_vnd"]
     assert out.first()["salary_mid_vnd"] == 15.0
+
+
+def test_salary_model_trains_on_fixed_hash_sample(spark, data):
+    """max_rows: CV chỉ huấn luyện trên mẫu băm theo job_uid (cùng mẫu mỗi lần chạy), vẫn báo cỡ tổng thể."""
+    silver, _, _ = data
+    loc = A.explode_locations(A.job_rows(silver), A.dim_locations(spark))
+    a = A.salary_model(loc, max_rows=100)
+    b = A.salary_model(loc, max_rows=100)
+    used = a["train_rows"] + a["test_rows"]
+    assert a["population_rows"] > 200 and 50 <= used <= 160  # ~100 tin, sai số của mẫu băm
+    assert (a["train_rows"], a["test_rows"]) == (b["train_rows"], b["test_rows"])
+    full = A.salary_model(loc, max_rows=None)
+    assert full["train_rows"] + full["test_rows"] == full["population_rows"]

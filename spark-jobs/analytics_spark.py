@@ -188,9 +188,19 @@ def statistics(jobs: DataFrame) -> dict:
     }
 
 
-def salary_model(loc_jobs: DataFrame, seed: int = 42, folds: int = 3) -> dict:
+MODEL_MAX_ROWS = 100_000  # số tin tối đa để huấn luyện (mẫu băm theo job_uid – cố định giữa các lần chạy)
+
+
+def salary_model(
+    loc_jobs: DataFrame, seed: int = 42, folds: int = 3, max_rows: int | None = MODEL_MAX_ROWS
+) -> dict:
     """MLlib: dự đoán log(lương trung điểm) từ cấp bậc, vùng, kinh nghiệm. CrossValidator chọn regParam/elasticNet.
-    So với mô hình cơ sở "luôn đoán trung vị" để biết mô hình có ích hay không."""
+    So với mô hình cơ sở "luôn đoán trung vị" để biết mô hình có ích hay không.
+
+    max_rows: CrossValidator fit 3 fold × 4 tổ hợp = 12 mô hình. Với ~450 nghìn tin Tinix có lương, phần này chiếm
+    phần lớn 20 phút của spark_analytics trong mỗi lần DAG chạy (11/12/2026). Mô hình chỉ có vài chục đặc trưng nên
+    100 nghìn tin là thừa để ước lượng hệ số; lấy mẫu theo băm job_uid (không phải ngẫu nhiên) để các lần chạy dùng
+    cùng mẫu và so được với nhau. None = dùng hết."""
     from pyspark.ml import Pipeline
     from pyspark.ml.evaluation import RegressionEvaluator
     from pyspark.ml.feature import OneHotEncoder, StringIndexer, VectorAssembler
@@ -211,6 +221,12 @@ def salary_model(loc_jobs: DataFrame, seed: int = 42, folds: int = 3) -> dict:
         .na.fill({"level_code": "unknown", "experience_min_years": 0.0})
         .withColumn("label", F.log("salary_mid_vnd"))
     )
+    population = data.count()
+    if max_rows and population > max_rows:
+        keep = max_rows / population
+        bucket = F.pmod(F.xxhash64("job_uid"), F.lit(1_000_000))
+        data = data.filter(bucket < F.lit(int(keep * 1_000_000)))
+    data = data.persist(StorageLevel.MEMORY_AND_DISK)
     train, test = data.randomSplit([0.8, 0.2], seed=seed)
     stages = [
         StringIndexer(
@@ -255,6 +271,7 @@ def salary_model(loc_jobs: DataFrame, seed: int = 42, folds: int = 3) -> dict:
 
     best = model.bestModel.stages[-1]
     return {
+        "population_rows": population,
         "train_rows": train.count(),
         "test_rows": test.count(),
         "folds": folds,
