@@ -16,7 +16,9 @@ MON = ROOT / "deploy" / "monitoring"
 
 
 def rules() -> list[dict]:
-    values = yaml.safe_load((MON / "prometheus-values.yaml").read_text(encoding="utf-8"))
+    values = yaml.safe_load(
+        (MON / "prometheus-values.yaml").read_text(encoding="utf-8")
+    )
     groups = values["serverFiles"]["alerting_rules.yml"]["groups"]
     return [r for g in groups for r in g["rules"]]
 
@@ -25,9 +27,19 @@ def test_alert_rules_complete():
     rs = rules()
     names = {r["alert"] for r in rs}
     # mỗi cảnh báo ứng với một lỗi đã gặp khi nạp Tinix (docs/van-hanh-tinix.md mục 2)
-    assert {"PodOOMKilled", "PodRestartingOften", "ContainerMemoryNearLimit", "ServiceDown", "NodeMemoryLow"} <= names
+    assert {
+        "PodOOMKilled",
+        "PodRestartingOften",
+        "ContainerMemoryNearLimit",
+        "ServiceDown",
+        "NodeMemoryLow",
+    } <= names
     for r in rs:
-        assert r["expr"].strip() and r["labels"]["severity"] in {"info", "warning", "critical"}
+        assert r["expr"].strip() and r["labels"]["severity"] in {
+            "info",
+            "warning",
+            "critical",
+        }
         assert r["annotations"]["summary"] and r["annotations"]["description"]
         # template Go của Prometheus phải cân dấu ngoặc (chart không tpl các file quy tắc)
         for text in r["annotations"].values():
@@ -35,7 +47,9 @@ def test_alert_rules_complete():
 
 
 def test_light_footprint_and_pinned_chart():
-    values = yaml.safe_load((MON / "prometheus-values.yaml").read_text(encoding="utf-8"))
+    values = yaml.safe_load(
+        (MON / "prometheus-values.yaml").read_text(encoding="utf-8")
+    )
     assert values["alertmanager"]["enabled"] is False
     assert values["prometheus-pushgateway"]["enabled"] is False
     assert values["server"]["resources"]["limits"]["memory"] == "1Gi"

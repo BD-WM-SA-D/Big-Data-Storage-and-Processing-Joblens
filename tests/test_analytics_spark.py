@@ -161,7 +161,9 @@ def test_salary_model_trains_on_fixed_hash_sample(spark, data):
     a = A.salary_model(loc, max_rows=100)
     b = A.salary_model(loc, max_rows=100)
     used = a["train_rows"] + a["test_rows"]
-    assert a["population_rows"] > 200 and 50 <= used <= 160  # ~100 tin, sai số của mẫu băm
+    assert (
+        a["population_rows"] > 200 and 50 <= used <= 160
+    )  # ~100 tin, sai số của mẫu băm
     assert (a["train_rows"], a["test_rows"]) == (b["train_rows"], b["test_rows"])
     full = A.salary_model(loc, max_rows=None)
     assert full["train_rows"] + full["test_rows"] == full["population_rows"]

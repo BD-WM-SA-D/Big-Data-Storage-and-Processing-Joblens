@@ -192,7 +192,10 @@ MODEL_MAX_ROWS = 100_000  # số tin tối đa để huấn luyện (mẫu băm 
 
 
 def salary_model(
-    loc_jobs: DataFrame, seed: int = 42, folds: int = 3, max_rows: int | None = MODEL_MAX_ROWS
+    loc_jobs: DataFrame,
+    seed: int = 42,
+    folds: int = 3,
+    max_rows: int | None = MODEL_MAX_ROWS,
 ) -> dict:
     """MLlib: dự đoán log(lương trung điểm) từ cấp bậc, vùng, kinh nghiệm. CrossValidator chọn regParam/elasticNet.
     So với mô hình cơ sở "luôn đoán trung vị" để biết mô hình có ích hay không.
