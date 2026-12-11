@@ -21,7 +21,7 @@ echo "==> 1. Trạng thái hiện tại"
 SNAP=$(v "SELECT snapshot_id FROM ${SNAPS} ORDER BY committed_at DESC LIMIT 1")
 N0=$(v "SELECT count(*) FROM ${FQ}")
 echo "    snapshot hiện tại: $SNAP; $N0 dòng"
-q "SELECT committed_at, snapshot_id, operation, summary['added-records'] AS added, summary['deleted-records'] AS deleted FROM ${SNAPS} ORDER BY committed_at DESC LIMIT 5"
+q "SELECT committed_at, snapshot_id, operation, element_at(summary, 'added-records') AS added, element_at(summary, 'deleted-records') AS deleted FROM ${SNAPS} ORDER BY committed_at DESC LIMIT 5"
 
 echo "==> 2. Mô phỏng một lần chạy lỗi: xóa nhầm một nửa bảng"
 bash scripts/trino.sh "DELETE FROM ${FQ} WHERE rand() < 0.5" >/dev/null
