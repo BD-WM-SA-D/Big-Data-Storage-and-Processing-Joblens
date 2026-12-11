@@ -757,7 +757,7 @@ wheels = [
 [[package]]
 name = "joblens-contracts"
 version = "0.2.0"
-source = { git = "https://github.com/BD-WM-SA-D/joblens#56b27498272d1d572bbaaad753f1004056c8141f" }
+source = { git = "https://github.com/BD-WM-SA-D/joblens#42ad3e37457e8199bbebbcb4a66453a4523cf90d" }
 dependencies = [
     { name = "pyyaml" },
 ]
