@@ -60,7 +60,17 @@ bảo trì ~3 m 24 s. Bỏ trùng theo luật WM: 452.001 tin đại diện (WM 
 Lần chạy thường sau đó (11/12 22:20 → 22:58, có 6.000 tin replay của thử chịu lỗi): **38 phút 12 giây**. Phần tăng
 dần chạy đúng – `enrich_jobs` 1 m 33 s (so với ~18 m khi tính lại toàn bộ). `spark_analytics` 20 m 28 s là phần lớn
 nhất vì CrossValidator của MLlib fit 12 mô hình trên toàn bộ tin có lương mỗi lần chạy → từ commit sau, mô hình huấn
-luyện trên mẫu băm 100 nghìn tin (`MODEL_MAX_ROWS`); thời gian sau sửa `<cần đo>`.
+luyện trên mẫu băm 100 nghìn tin (`MODEL_MAX_ROWS`).
+
+Lần chạy thường sau khi lấy mẫu (11/12 23:42 → 12/12 00:10, image commit `ac6ce7e`/`e47082e`): **27 phút 58 giây**,
+8/8 xanh: silver 1 m 32 s · history 39 s · GX 2 m 05 s · dedup 47 s · enrich 1 m 22 s · dbt 1 m 46 s ·
+spark_analytics **17 m 50 s** · bảo trì 1 m 46 s. Mart theo năm (chỉ Tinix): 2022 90.242 · 2023 99.356 · 2024 110.896 ·
+2025 109.012 · 2026 42.495 – khớp bước bỏ trùng.
+
+Nhận xét trung thực: lấy mẫu mô hình chỉ bớt 2 m 38 s (20 m 28 s → 17 m 50 s, −13 %) – MLlib **không** phải phần chính
+của `spark_analytics`. Phần lớn tổng thời gian giảm (38 → 28 phút) đến từ các task khác (silver, history, dedup) không
+còn 6.000 tin replay để xử lý. Từ commit sau, job in thời gian từng bước (`bước <tên>: N s`, và `step_seconds` trong
+`analytics_runs`) để tìm bước chậm: `<cần đo>`.
 
 ## 4. Rủi ro đã biết
 

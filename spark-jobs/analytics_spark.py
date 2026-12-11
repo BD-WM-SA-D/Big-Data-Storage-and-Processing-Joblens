@@ -49,6 +49,22 @@ log = logging.getLogger("analytics_spark")
 
 
 # ------------------------------------------------------------------ tiện ích
+class StepTimer:
+    """Đo thời gian từng bước có action Spark (lazy: thời gian rơi vào bước gọi action đầu tiên)."""
+
+    def __init__(self) -> None:
+        self.seconds: dict[str, float] = {}
+
+    @contextlib.contextmanager
+    def step(self, name: str):
+        t0 = time.monotonic()
+        try:
+            yield
+        finally:
+            self.seconds[name] = round(time.monotonic() - t0, 1)
+            log.info("bước %s: %.1f s", name, self.seconds[name])
+
+
 def plan_text(df: DataFrame, mode: str = "formatted") -> str:
     """Kế hoạch thực thi dạng chữ (DataFrame.explain in ra stdout của Python)."""
     buf = io.StringIO()
@@ -309,8 +325,13 @@ def plan_checks(plans: dict[str, str]) -> dict[str, bool]:
 
 def analyze(silver, snapshot, bronze, dim, since: datetime, run_model: bool = True):
     """Toàn bộ phân tích trên DataFrame đầu vào (để chạy được cả trên dữ liệu kiểm thử)."""
+    timer = StepTimer()
     jobs = job_rows(silver).persist(StorageLevel.MEMORY_AND_DISK)
     loc = explode_locations(jobs, dim).persist(StorageLevel.MEMORY_AND_DISK)
+    with timer.step("cache_jobs"):  # đọc silver + giữ cache: action đầu tiên
+        n_jobs = jobs.count()
+    with timer.step("cache_job_locations"):
+        n_loc = loc.count()
     province = salary_by_province(loc)
     pivot, long = level_region_pivot(loc)
     activity = activity_join(jobs, snapshot)
@@ -322,27 +343,37 @@ def analyze(silver, snapshot, bronze, dim, since: datetime, run_model: bool = Tr
         "sort_merge_join": plan_text(activity),
         "partition_pruning": plan_text(hourly),
     }
-    pivot_total = sum(sum(r[lv] for lv in LEVELS) for r in pivot.collect())
-    long_total = long.agg(F.sum("postings")).first()[0] or 0
-    skew = [
-        {"location_code": r["location_code"], "rows": r["n"]}
-        for r in loc.groupBy("location_code")
-        .agg(F.count("*").alias("n"))
-        .orderBy(F.desc("n"))
-        .limit(3)
-        .collect()
-    ]
-    act = activity.agg(F.avg("days_seen").alias("a"), F.count("*").alias("n")).first()
+    with timer.step("pivot"):
+        pivot_total = sum(sum(r[lv] for lv in LEVELS) for r in pivot.collect())
+        long_total = long.agg(F.sum("postings")).first()[0] or 0
+    with timer.step("skew"):
+        skew = [
+            {"location_code": r["location_code"], "rows": r["n"]}
+            for r in loc.groupBy("location_code")
+            .agg(F.count("*").alias("n"))
+            .orderBy(F.desc("n"))
+            .limit(3)
+            .collect()
+        ]
+    with timer.step("activity_join"):
+        act = activity.agg(
+            F.avg("days_seen").alias("a"), F.count("*").alias("n")
+        ).first()
+    with timer.step("statistics"):
+        stats = statistics(jobs)
+    with timer.step("salary_model"):
+        model = salary_model(loc) if run_model else None
     summary = {
-        "jobs": jobs.count(),
-        "job_location_rows": loc.count(),
+        "jobs": n_jobs,
+        "job_location_rows": n_loc,
         "top_locations_rows": skew,
         "pivot_total_equals_unpivot_total": int(pivot_total) == int(long_total),
         "jobs_in_snapshot_join": act["n"],
         "avg_days_seen": act["a"],
-        "statistics": statistics(jobs),
-        "model": salary_model(loc) if run_model else None,
+        "statistics": stats,
+        "model": model,
         "plan_checks": plan_checks(plans),
+        "step_seconds": timer.seconds,
     }
     outputs = {
         "salary_by_province": province,

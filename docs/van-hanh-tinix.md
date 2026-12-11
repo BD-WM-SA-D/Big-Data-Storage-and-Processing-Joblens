@@ -126,11 +126,15 @@ bash scripts/demo-ui.sh                # Prometheus http://localhost:9090/alerts
 Sáu cảnh báo, mỗi cái ứng với một lỗi đã gặp ở mục 2: `PodOOMKilled` (2.3, 2.4, 2.10, 2.11, 2.12),
 `PodRestartingOften` (2.10 – Trino 33 lần), `ContainerMemoryNearLimit`, `ComputePodFailed`, `ServiceDown` (2.2, 2.8),
 `NodeMemoryLow`. Không có Alertmanager – xem ở trang `/alerts` hoặc Grafana (datasource Prometheus). Kiểm thử cảnh báo
-bật thật: `<cần đo: chạy một job với EXECUTOR_OVERHEAD=128m cho tới khi OOMKilled, chụp trang /alerts>`.
+bật thật (11/12/2026 23:39): ngay sau khi cài, `ComputePodFailed` **FIRING (19)** – 19 pod Failed còn giữ lại trong
+`compute` từ các lần chạy lỗi trước (replay OOMKilled, `spark_analytics`, dbt). Xóa bằng
+`kubectl delete pod -n compute --field-selector=status.phase=Failed` → trang `/alerts` về INACTIVE cả 6 cảnh báo, giữ
+nguyên sau một lần chạy DAG 8/8 xanh (12/12 00:12). Chưa thử ép `PodOOMKilled` bật: `<cần đo>`.
 
 ## 4. Còn lại (cập nhật 11/12/2026)
 
 1. ~~Phase G~~ – xong (`thi-nghiem-tinix.md` G8, G9). ~~compat.md~~ – xong. ~~AGENTS mẫu ở `joblens`~~ – xong (PR #8).
-2. Đo lần chạy DAG thường sau khi lấy mẫu mô hình MLlib (`spark_analytics`): trước 20 m 28 s, sau `<cần đo>`.
-3. Thấy cảnh báo Prometheus bật thật trên cụm (mục 3b).
+2. ~~Đo `spark_analytics` sau khi lấy mẫu mô hình~~ – 20 m 28 s → 17 m 50 s (`thi-nghiem-tinix.md` mục 3); tìm bước
+   chậm bằng log `bước <tên>: N s` của lần chạy tới: `<cần đo>`.
+3. ~~Thấy cảnh báo Prometheus bật thật~~ – `ComputePodFailed` FIRING (19) rồi về INACTIVE (mục 3b).
 4. Báo cáo môn: mục 1–2 bản nháp ở `docs/report/`, còn lại mục 3 (triển khai) và tổng kết.

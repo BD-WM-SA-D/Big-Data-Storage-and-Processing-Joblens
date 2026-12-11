@@ -130,7 +130,7 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 | 4 | Lưu trữ: định dạng, phân vùng, nén, dữ liệu nóng/lạnh | 4.1–4.2 | Số file trước/sau compaction (`<cần đo>`) |
 | 5 | Tích hợp hệ thống: khám phá dịch vụ, xử lý lỗi, circuit breaker, cân bằng tải | 5.1–5.3 | SQLPad nghe sai cổng do biến môi trường của Service Kubernetes; Trino lưu lược đồ MongoDB đoán từ collection rỗng |
 | 6 | Tối ưu hiệu năng: cache, tối ưu truy vấn, cấp phát tài nguyên, nút thắt | 6.0–6.2 | |
-| 7 | Giám sát và gỡ lỗi: metrics, cảnh báo, gom log, tìm nguyên nhân gốc | 7.1–7.2; lỗi OOMKilled ở `van-hanh-tinix.md` mục 2 | Prometheus + 6 quy tắc cảnh báo (`deploy/monitoring/prometheus-values.yaml`, 11/12) – 🧪 chưa thấy cảnh báo bật trên cụm |
+| 7 | Giám sát và gỡ lỗi: metrics, cảnh báo, gom log, tìm nguyên nhân gốc | 7.1–7.2; lỗi OOMKilled ở `van-hanh-tinix.md` mục 2 | Prometheus + 6 quy tắc cảnh báo (`deploy/monitoring/prometheus-values.yaml`); 11/12 thấy `ComputePodFailed` FIRING (19) trên cụm rồi về INACTIVE sau khi dọn pod lỗi (`van-hanh-tinix.md` 3b) ✅ |
 | 8 | Mở rộng: ngang/dọc, tự động, dự trù tài nguyên, chi phí | 8.1 | |
 | 9 | Chất lượng dữ liệu và kiểm thử: kiểm tra hợp lệ, unit, tích hợp, hiệu năng | 9.1–9.2 | Thí nghiệm nhiễu: đo precision/recall (mục 6) |
 | 10 | Bảo mật và quản trị: phân quyền, mã hóa, nhật ký kiểm toán, tuân thủ | 10.1–10.2 | Công cụ sửa dữ liệu dùng user ứng dụng, mật khẩu trong Secret |

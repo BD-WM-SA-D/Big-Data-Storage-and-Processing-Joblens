@@ -89,6 +89,15 @@ def test_analyze_end_to_end(spark, data):
         assert checks["pivot_has_levels"]
         assert summary["pivot_total_equals_unpivot_total"]
         assert summary["jobs"] == 392  # bỏ 8 tin synthetic
+        assert set(summary["step_seconds"]) == {
+            "cache_jobs",
+            "cache_job_locations",
+            "pivot",
+            "skew",
+            "activity_join",
+            "statistics",
+            "salary_model",
+        }
         assert (
             summary["top_locations_rows"][0]["location_code"] == "01"
         )  # dữ liệu lệch về Hà Nội

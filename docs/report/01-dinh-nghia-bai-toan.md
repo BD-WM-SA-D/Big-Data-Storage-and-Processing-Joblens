@@ -56,7 +56,7 @@ executor chết ([`../van-hanh-tinix.md`](../van-hanh-tinix.md) mục 2). Hệ t
 **Tốc độ (Velocity).** Tin mới đến liên tục; đường luồng nhận 46.727 tin năm 2026 ở 200 tin/giây qua Kafka. Độ tươi
 bronze đo được: p95 18,4 giây (trigger 10 giây) đến 61,4 giây (trigger 1 phút) ở 100 tin/giây
 ([`../../benchmarks/batch_vs_streaming.md`](../../benchmarks/batch_vs_streaming.md)). Phần sau bronze chạy theo giờ:
-một lần chạy thường 38 phút 12 giây, chạy lại toàn bộ 44 phút 37 giây.
+một lần chạy thường 27 phút 58 giây (lần có 6.000 tin replay: 38 phút 12 giây), chạy lại toàn bộ 44 phút 37 giây.
 
 **Đa dạng (Variety).** Cùng một thông tin được viết theo rất nhiều cách: lương ("10.000.000 - 15.000.000 VND",
 "Thỏa thuận", "Up to $2000"), địa điểm (theo báo cáo WM, trường địa điểm của Tinix có 250.458 giá trị khác nhau –
