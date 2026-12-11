@@ -82,8 +82,11 @@ GPU/torch, WM chỉ chạy trên mẫu 48 nghìn tin; từ điển là bản WM 
 - **mining-service:** đang chạy bản `0.2.0-3e95109` (chỉ mục 888 tin crawl); bản chỉ mục Tinix 2026 chờ WM gửi image.
 - **Ngành:** `category_source` là ngành công ty của Tinix, không phải ngành theo chức năng công việc của bộ phân loại
   WM (cần file mô hình, chưa giao). Ghi rõ trong báo cáo khi so số theo ngành với WM.
-- **Trùng lặp:** nền tảng nạp Tinix gốc (606.878 dòng), không bỏ trùng mẫu như WM (`tinix/clean.py` bỏ ~155 nghìn
-  dòng trùng). Mỗi `id` là một tin trong silver; số đếm gold vì vậy cao hơn số của WM – so sánh theo tỉ lệ, không theo
-  số tuyệt đối. Bỏ trùng theo nội dung là việc có thể làm ở silver sau này (đã có `content_hash`).
+- **Trùng lặp (cập nhật 11/12/2026):** bronze và silver vẫn giữ mọi `id` Tinix (~606 nghìn tin – lịch sử đầy đủ).
+  Spark job `dedup_jobs` áp đúng luật bỏ trùng của WM (`tinix/clean.py` bước 2–3, hàm chuẩn hóa của WM ở commit
+  ghim) và ghi `silver.job_dedup` (contract 0.2.0 đổi bên ghi sang BD, joblens PR `feat/bd-ghi-job-dedup`); gold theo
+  năm chỉ đếm tin đại diện nên số khớp báo cáo WM (~452 nghìn tin). Khác WM ở hai điểm nhỏ, ghi trong docstring job:
+  trùng y hệt giữ tin `id` nhỏ nhất (WM giữ tin đứng trước trong file), và so trên văn bản đã che SĐT/email. Bước 4
+  của WM (93 tin quá ngắn) là lọc chất lượng, không áp.
 - **Bộ trích bằng từ điển** có precision cao (WM: 0,913 strict trên phiếu kiểm Tinix) nhưng recall thấp ngoài IT;
   số kỹ năng theo ngành không phải IT thấp hơn thực tế – nêu trong giới hạn.

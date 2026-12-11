@@ -32,6 +32,7 @@ DEFAULT_TABLES = [
     # phải áp hàng triệu dòng xóa khi dbt đọc. silver.review_aspects vẫn do WM ghi – không bảo trì ở đây.
     "silver.job_skills",
     "silver.job_benefits",
+    "silver.job_dedup",  # dedup_jobs MERGE chỉ dòng đổi nhóm – vẫn sinh file nhỏ mỗi lần silver đổi
 ]
 TARGET_FILE_BYTES = 128 * 1024 * 1024
 

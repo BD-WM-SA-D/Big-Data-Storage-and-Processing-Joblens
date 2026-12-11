@@ -358,6 +358,20 @@ nguyên văn giữa các báo cáo).
 - **Điều rút ra:** tham số lọc đầu vào phải giới hạn cả phạm vi ghi; kiểm thử các tổ hợp tham số, không chỉ từng
   tham số riêng.
 
+### 9.5. Áp luật bỏ trùng của nhóm khác: kiểm bằng bản sao luật gốc (2026-12-11)
+
+- **Vấn đề:** báo cáo WM đếm Tinix sau bỏ trùng (606.878 → 451.940 tin), gold của BD đếm cả tin trùng – hai báo cáo
+  lệch số. WM chạy luật bằng pandas trên một máy; BD cần chạy cùng luật trên Spark mà không tự đặt luật (ADR 0001 D5).
+- **Đã thử:** (a) chỉ ghi chú "so theo tỉ lệ" – số tuyệt đối vẫn lệch; (b) viết lại luật bằng hàm Spark có sẵn – dễ
+  lệch chuẩn hóa văn bản (NFC, khoảng trắng) so với WM; (c) gọi hàm `nfc`/`low` của WM trong mapInPandas, chỉ băm khóa
+  đi qua shuffle, phần nhóm bằng Window.
+- **Giải pháp:** (c) – `spark-jobs/dedup_jobs.py`; kiểm thử so tập tin đại diện với bản sao nguyên văn bước 2–3 của
+  `tinix/clean.py` trên các ca biên. Kiểm thử bắt được hai lỗi trước khi lên cụm: pandas 3 đổi `None` thành `NaN` →
+  Spark nhận chuỗi "nan" và gộp mọi tin mô tả ngắn vào một nhóm; join một DataFrame với chính nó làm Spark gán nhầm cột
+  cùng gốc → đổi sang cửa sổ theo `exact_rep`. Kết quả trên cụm: `<cần đo: số tin đại diện so với 452.033>`.
+- **Điều rút ra:** khi chạy lại luật của nhóm khác ở quy mô lớn, kiểm thử bằng chính luật gốc làm "đáp án"; ranh giới
+  pandas ↔ Spark (kiểu thiếu giá trị, Arrow) là chỗ dễ sai lặng lẽ nhất.
+
 ## 10. Bảo mật và quản trị (truy cập, mã hóa, nhật ký, tuân thủ)
 
 ### 10.1. Bí mật không vào git

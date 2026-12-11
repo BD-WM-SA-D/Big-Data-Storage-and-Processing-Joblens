@@ -73,6 +73,14 @@ sources:
           - name: benefit_group
             data_tests: [not_null]
 
+      - name: job_dedup
+        description: Nhóm tin trùng – Spark job dedup_jobs (BD, luật tinix/clean.py của WM ghim commit) ghi; joblens silver.job_dedup 0.2.0
+        columns:
+          - name: job_uid
+            data_tests: [not_null, unique]
+          - name: dup_group_id
+            data_tests: [not_null]
+
       - name: review_aspects
         description: Khía cạnh + cảm xúc trong review – image absa-scorer (WM) ghi; joblens silver.review_aspects 0.2.0
         data_tests:

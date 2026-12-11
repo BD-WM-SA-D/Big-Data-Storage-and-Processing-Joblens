@@ -39,7 +39,8 @@ def test_rejects_bad_table_names(bad):
 
 
 def test_default_tables_are_ours():
-    # repo này ghi bronze.*, silver.job_postings*, và từ contract 0.2.0 silver.job_skills/job_benefits (enrich_jobs)
+    # repo này ghi bronze.*, silver.job_postings*, và từ contract 0.2.0 silver.job_skills/job_benefits (enrich_jobs),
+    # silver.job_dedup (dedup_jobs)
     # – không bảo trì bảng repo mining còn ghi (silver.review_aspects)
     assert all(
         t.startswith(
@@ -48,6 +49,7 @@ def test_default_tables_are_ours():
                 "silver.job_postings",
                 "silver.job_skills",
                 "silver.job_benefits",
+                "silver.job_dedup",
             )
         )
         for t in M.DEFAULT_TABLES

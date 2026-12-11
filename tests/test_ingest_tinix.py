@@ -140,3 +140,20 @@ def test_row_groups_are_read_per_task_from_parquet(tmp_path):
         list(tinix._read_messages(str(tmp_path), [2022], limit=3)(iter([tasks])))
     )
     assert len(limited) <= 3 * len(parts)
+
+
+def test_count_without_title_counts_blank_titles(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    pq.write_table(
+        pa.table(
+            {
+                "year": [2024, 2024, 2025, 2024],
+                "job_title": ["Kế toán", "  ", None, "Sale"],
+            }
+        ),
+        tmp_path / "part-000.parquet",
+    )
+    assert tinix.count_without_title(str(tmp_path), [2024]) == 1
+    assert tinix.count_without_title(str(tmp_path), [2024, 2025]) == 2

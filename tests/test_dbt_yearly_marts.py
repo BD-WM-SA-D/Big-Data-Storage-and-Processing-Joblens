@@ -68,10 +68,33 @@ def con():
         "CREATE TABLE silver.job_benefits (job_uid VARCHAR, benefit_group VARCHAR, sentence_index INT)"
     )
     c.executemany("INSERT INTO silver.job_benefits VALUES (?, ?, ?)", benefits)
+    # bỏ trùng: d1, d2 là bản trùng của t2025-0 (cùng có Python, quyền lợi) – không được đếm thêm; t2025-0 có dòng
+    # đại diện, các tin khác không có dòng job_dedup (coi là đại diện)
+    for uid in ("d1", "d2"):
+        jobs_dup = (
+            uid,
+            "tinix",
+            None,
+            "2025-01-01 00:00:00+00",
+            "IT",
+            "Bảo hiểm đầy đủ",
+        )
+        c.execute("INSERT INTO silver.job_postings VALUES (?, ?, ?, ?, ?, ?)", jobs_dup)
+        c.execute(
+            "INSERT INTO silver.job_skills VALUES (?, 'joblens:python', 'x')", (uid,)
+        )
+        c.execute("INSERT INTO silver.job_benefits VALUES (?, 'bao_hiem', 0)", (uid,))
+    c.execute("CREATE TABLE silver.job_dedup (job_uid VARCHAR, dup_group_id VARCHAR)")
+    c.executemany(
+        "INSERT INTO silver.job_dedup VALUES (?, 't2025-0')",
+        [("t2025-0",), ("d1",), ("d2",)],
+    )
     c.execute(
         "CREATE TABLE gold.dim_skill AS SELECT 'joblens:python' AS skill_id, 'Python' AS label"
     )
     for m in (
+        "int_unique_jobs",
+        "int_job_totals",
         "int_skill_job_counts",
         "int_benefit_job_counts",
         "mart_skill_demand_yearly",
@@ -155,3 +178,17 @@ def test_benefit_share_counts_jobs_once_over_jobs_with_benefits_text(con):
         )[0]
         == 0
     )
+
+
+def test_duplicates_from_job_dedup_are_not_counted(con):
+    """d1, d2 trùng t2025-0 (silver.job_dedup): số và mẫu số giữ nguyên như khi không có hai bản trùng."""
+    assert row(
+        con,
+        "SELECT job_count, total_jobs FROM gold.mart_skill_demand_yearly "
+        "WHERE year = 2025 AND skill_id = 'joblens:python' AND category_source = 'IT'",
+    ) == (70, 100)
+    assert row(
+        con,
+        "SELECT job_count, total_jobs FROM gold.mart_benefit_share_yearly "
+        "WHERE year = 2025 AND benefit_group = 'bao_hiem' AND category_source = 'IT'",
+    ) == (50, 50)

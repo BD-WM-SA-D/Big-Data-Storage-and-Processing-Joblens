@@ -31,7 +31,8 @@ RUN set -eux; cd /opt/spark/jars; \
 # confluent-kafka: replay VietJobs không cần Spark; great-expectations: task gx_validate_silver (gx_silver.py);
 # pymongo: ghi MongoDB (stream_province_windows.py, analytics_spark.py); pyarrow: pandas UDF (analytics_spark.py)
 
-# Thư viện Web Mining ghim commit (từ điển kỹ năng, luật đãi ngộ) cho enrich_jobs.py – deploy/lib.sh vendor_wm_lib
+# Thư viện Web Mining ghim commit (từ điển kỹ năng, luật đãi ngộ, luật bỏ trùng tinix/clean.py) cho enrich_jobs.py,
+# dedup_jobs.py – deploy/lib.sh vendor_wm_lib
 COPY --chown=spark:spark build/wm-lib/ /opt/wm/
 # Mã job + bảng ánh xạ địa điểm (nguồn duy nhất: dbt/seeds/locations_2025.csv)
 COPY --chown=spark:spark spark-jobs/*.py /opt/joblens/

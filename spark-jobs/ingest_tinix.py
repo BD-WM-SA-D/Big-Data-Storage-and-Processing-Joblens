@@ -220,12 +220,25 @@ def load_bronze(spark, input_uri: str, years: Iterable[int], limit: int = 0) -> 
     return {
         "years": years,
         "invalid": n_bad,
+        "skipped_no_title": count_without_title(input_uri, years),
         "inserted": after - before,
         "backfill_rows": after,
     }
 
 
 # ---------- đường luồng: Kafka ----------
+
+
+def count_without_title(input_uri: str, years: Iterable[int]) -> int:
+    """Số tin Tinix của `years` không có tiêu đề – bị bỏ khi đọc (tiêu đề bắt buộc ở silver). Chỉ đọc 2 cột nhỏ nên
+    driver làm được; đếm để log ghi rõ số bị bỏ thay vì im lặng (bronze ít hơn bản gốc 20 tin, 08/12)."""
+    import pyarrow.compute as pc
+
+    t = _open_parquet(input_uri).to_table(
+        columns=["year", "job_title"], filter=pc.field("year").isin(list(years))
+    )
+    titles = pc.utf8_trim_whitespace(pc.fill_null(t["job_title"], ""))
+    return int(pc.sum(pc.equal(pc.utf8_length(titles), 0)).as_py() or 0)
 
 
 def _open_parquet(input_uri: str):

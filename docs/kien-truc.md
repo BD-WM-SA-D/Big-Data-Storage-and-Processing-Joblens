@@ -51,6 +51,9 @@ flowchart LR
   EN[[enrich_jobs – Spark mapInPandas<br/>từ điển kỹ năng + luật đãi ngộ của Web Mining<br/>ghim WM_LIB_REF]]
   S --> EN
   EN --> SW[(silver.job_skills<br/>silver.job_benefits)]
+  DD[[dedup_jobs – Spark mapInPandas + Window<br/>luật bỏ trùng tinix/clean.py của Web Mining]]
+  S --> DD --> SD[(silver.job_dedup)]
+  SD -- "chỉ tin đại diện" --> GW
   RA[(silver.review_aspects<br/>144 review cũ, không còn nguồn mới)]
   SW & RA -- "dbt" --> GW[(gold.dim_skill · mart_skill_demand_yearly / monthly<br/>mart_benefit_share_yearly · mart_company_aspect_sentiment)]
   S -- "GX 15 kỳ vọng (cổng)" --> S
@@ -63,7 +66,8 @@ flowchart LR
 ```
 
 Điều phối: Airflow 3.3.2, DAG `joblens_pipeline` (mỗi giờ) – `silver_job_postings` → `silver_job_history` →
-`gx_validate_silver` → `enrich_jobs` → {`dbt_build_gold`, `spark_analytics` → `iceberg_maintenance`}. Từ 07/12/2026
+`gx_validate_silver` → `dedup_jobs` → `enrich_jobs` → `dbt_build_gold` → `spark_analytics` → `iceberg_maintenance`
+(tuần tự – chạy song song làm Trino hết bộ nhớ, bài học 6.3). Từ 07/12/2026
 không còn task chạy image Web Mining (WM gỡ image batch – ADR 0002); `mining-service` (API gợi ý cho app) chạy riêng
 trong namespace `serving` (`deploy/mining/install.sh`). Task GX hỏng thì gold không được xây lại. Mỗi task là
 một pod trong namespace `compute` (KubernetesPodOperator); các job Spark chạy `spark-submit` lên Kubernetes.

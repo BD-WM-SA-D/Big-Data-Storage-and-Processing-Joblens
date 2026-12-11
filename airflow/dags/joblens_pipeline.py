@@ -2,7 +2,7 @@
 ### joblens_pipeline – điều phối tầng batch của nền tảng JobLens (IT4931)
 
 ```
-silver_job_postings → silver_job_history → gx_validate_silver → enrich_jobs → dbt_build_gold → spark_analytics
+silver_job_postings → silver_job_history → gx_validate_silver → dedup_jobs → enrich_jobs → dbt_build_gold → spark_analytics
   → iceberg_maintenance
 ```
 
@@ -120,6 +120,10 @@ with DAG(
     history = spark_task("silver_job_history", "silver_job_history", **js.HEAVY_MEMORY)
 
     # kỹ năng + đãi ngộ bằng thư viện WM, phân tán bằng mapInPandas; tăng dần theo updated_ts của silver
+    # bỏ trùng theo luật tinix/clean.py của WM (contract silver.job_dedup 0.2.0) – gold theo năm chỉ đếm tin đại diện;
+    # tự bỏ qua khi silver không đổi từ lần trước
+    dedup = spark_task("dedup_jobs", "dedup_jobs", **js.PYTHON_HEAVY_MEMORY)
+
     enrich = spark_task(
         "enrich_jobs",
         "enrich_jobs",
@@ -152,4 +156,4 @@ with DAG(
 
     # Tuần tự hết: dbt (Trino) chạy song song spark_analytics thì Trino ngừng phản hồi giữa lúc gold đọc ~600 nghìn tin
     # Tinix (dbt_build_gold "Connection refused" 2026-12-09) – máy dev không dư RAM cho Trino và một job Spark cùng lúc.
-    silver >> history >> quality >> enrich >> gold >> analytics >> maintenance
+    silver >> history >> quality >> dedup >> enrich >> gold >> analytics >> maintenance

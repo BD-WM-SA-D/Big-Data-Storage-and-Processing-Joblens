@@ -23,7 +23,7 @@ def columns(name: str) -> list[tuple[str, str, bool]]:
     return out
 
 
-BD_WRITES = {"silver.job_skills", "silver.job_benefits"}
+BD_WRITES = {"silver.job_skills", "silver.job_benefits", "silver.job_dedup"}
 
 
 @pytest.mark.parametrize("name", sorted(M.TABLES))
@@ -34,13 +34,19 @@ def test_ddl_matches_contract(name):
         # contract mới còn ở PR joblens (silver.job_benefits – joblens PR #2): merge xong, `uv lock
         # --upgrade-package joblens-contracts` thì test này kiểm thật
         pytest.skip(f"contract {name} chưa có trong joblens-contracts đã cài")
+    if name == "silver.job_dedup" and c["version"].startswith("0.1."):
+        # bên ghi đổi sang BD ở contract 0.2.0 (PR joblens feat/bd-ghi-job-dedup): merge xong, `uv lock
+        # --upgrade-package joblens-contracts` thì test này kiểm thật
+        pytest.skip(
+            "contract silver.job_dedup 0.2.0 chưa có trong joblens-contracts đã cài"
+        )
     expected = [
         (col["name"], SPARK[col["type"]], col["nullable"]) for col in c["columns"]
     ]
     assert columns(name) == expected
     assert [M.TABLES[name][1]] == c["partition_spec"]
-    # từ contract 0.2.0 (WM gỡ image batch, 06/12/2026) job_skills, job_benefits do enrich_jobs của repo này ghi;
-    # review_aspects, job_dedup vẫn của WM – repo này chỉ tạo bảng
+    # từ contract 0.2.0 (WM gỡ image batch, 06/12/2026) job_skills, job_benefits do enrich_jobs của repo này ghi,
+    # job_dedup do dedup_jobs ghi; review_aspects vẫn của WM – repo này chỉ tạo bảng
     owner = (
         "Big-Data-Storage-and-Processing-joblens"
         if name in BD_WRITES

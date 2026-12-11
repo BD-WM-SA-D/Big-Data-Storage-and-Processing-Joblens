@@ -1,4 +1,4 @@
-# Vận hành: nạp toàn bộ Tinix trên cụm dev (08–09/12/2026)
+# Vận hành: nạp toàn bộ Tinix trên cụm dev (08–09/12/2026; cập nhật 11/12 – bỏ trùng theo luật WM)
 
 Nhật ký lần chạy đầu tiên toàn bộ pipeline với Tinix (~600 nghìn tin) trên máy dev (WSL 11 GB, k3d 3 node), các lỗi
 gặp phải, cách sửa và lệnh chạy tiếp. Số liệu dưới đây là số **đo thật** từ output lệnh; chỗ chưa đo để `<cần đo>`.
@@ -42,30 +42,52 @@ Bài học cho báo cáo (viết đầy đủ sau):
 
 ## 3. Chạy tiếp (theo thứ tự)
 
-Mọi lệnh ở gốc repo trong WSL. Mỗi lệnh xong mới chạy lệnh sau.
+Mọi lệnh ở gốc repo trong WSL. Mỗi bước xong (đạt điều kiện) mới làm bước sau.
 
 ```bash
-# 3.1 Nạp patch, triển khai lại Airflow (build lại image Spark + dbt, nạp DAG mới)
+# 3.0 Bật cụm (nếu đã tắt) – đợi 2–3 phút rồi kiểm pod
+k3d cluster start joblens
+kubectl get pods -A | grep -vE "Running|Completed"      # đạt: không còn dòng nào ngoài tiêu đề
+
+# 3.1 Lấy code mới, triển khai lại Airflow (build image Spark + dbt theo commit mới, nạp DAG mới)
 git pull
-git am /mnt/c/Users/Admin/Downloads/joblens-gold-fix.patch && git push
-bash deploy/airflow/install.sh
+bash deploy/airflow/install.sh                          # đạt: in "Image của DAG: joblens/spark-jobs:0.1.0-<commit mới>"
 
-# 3.2 Kiểm tra DAG đã tuần tự: Airflow → joblens_pipeline → Graph phải là một đường thẳng
-#     silver_job_postings → … → enrich_jobs → dbt_build_gold → spark_analytics → iceberg_maintenance
+# 3.2 Tắt Airflow để chạy tay bước nặng đầu tiên
+bash scripts/demo-mode.sh streaming
 
-# 3.3 Chạy lại phần gold: Airflow → run hỏng gần nhất → ô dbt_build_gold → Clear Task Instance
-#     → bật Downstream, tắt Upstream/Past/Future → Confirm. Đạt khi 7 ô xanh, log dbt kết thúc "ERROR=0".
-#     (Hoặc bấm Trigger, mining_full_refresh = false.)
+# 3.3 Bỏ trùng theo luật WM (lần đầu tính cả kho ~606 nghìn tin; lần sau tự bỏ qua nếu silver không đổi)
+time DRIVER_MEMORY=1g EXECUTOR_MEMORY=1g EXECUTOR_OVERHEAD=2g bash deploy/spark/submit.sh dedup_jobs
+#   đạt: Succeeded và dòng log "wm-tinix-clean@… – Tinix N tin; bỏ trùng y hệt … → còn …; bỏ trùng mẫu … → còn M tin"
+#   M phải gần 452.033 (WM trước bước lọc tin ngắn); lệch vài trăm là do khác biệt ghi ở mục 3.6
 
-# 3.4 Kiểm tra
+# 3.4 Kiểm tra số theo năm so với báo cáo WM (mục 2.3: 90.229 · 99.347 · 110.883 · 109.003 · 42.478 sau cả lọc tin ngắn)
+bash scripts/trino.sh "SELECT year(coalesce(p.posted_date, cast(p.first_seen_ts AS date))) AS yr, count(*) AS rows, count_if(d.dup_group_id = p.job_uid) AS unique_jobs FROM iceberg.silver.job_postings p JOIN iceberg.silver.job_dedup d ON d.job_uid = p.job_uid WHERE p.source = 'tinix' GROUP BY 1 ORDER BY 1"
+
+# 3.5 Bật Airflow, chạy cả pipeline: Airflow → joblens_pipeline → Trigger (mining_full_refresh = false)
+bash scripts/demo-mode.sh airflow
+bash scripts/demo-ui.sh                                 # để terminal này mở; mở http://localhost:8082
+#   Graph phải là một đường: silver_job_postings → silver_job_history → gx_validate_silver → dedup_jobs → enrich_jobs
+#   → dbt_build_gold → spark_analytics → iceberg_maintenance. Đạt khi 8 ô xanh, log dbt_build_gold kết thúc "ERROR=0".
+#   Nếu run cũ còn đỏ: bấm ô đỏ → Clear Task Instance → bật Downstream → Confirm.
+
+# 3.6 Kiểm tra kết quả
 bash scripts/trino.sh "SELECT p.source, count(DISTINCT p.job_uid) AS jobs, count(DISTINCT s.job_uid) AS with_skills FROM iceberg.silver.job_postings p LEFT JOIN iceberg.silver.job_skills s ON p.job_uid = s.job_uid GROUP BY 1 ORDER BY 1"
 bash scripts/trino.sh "SELECT source, count(*) AS rows, count_if(is_active) AS active, round(100.0 * count_if(cardinality(location_codes) > 0) / count(*), 1) AS pct_location FROM iceberg.silver.job_postings GROUP BY 1 ORDER BY 1"
 bash scripts/trino.sh "SELECT kafka_topic, count(*) AS rows, count(DISTINCT source_job_id) AS ids FROM iceberg.bronze.jobs_raw WHERE source = 'tinix' GROUP BY 1 ORDER BY 1"
-bash scripts/trino.sh "SELECT year, category_source, skill_id, job_count, round(share * 100, 1) AS pct, yoy_significant FROM iceberg.gold.mart_skill_demand_yearly WHERE year = 2025 AND category_source = 'ALL' ORDER BY share DESC LIMIT 15"
+bash scripts/trino.sh "SELECT year, sum(total_jobs) AS jobs FROM iceberg.staging.int_job_totals GROUP BY 1 ORDER BY 1"
+bash scripts/trino.sh "SELECT year, skill_id, job_count, round(share * 100, 1) AS pct, yoy_significant FROM iceberg.gold.mart_skill_demand_yearly WHERE year = 2025 AND category_source = 'ALL' ORDER BY share DESC LIMIT 15"
 ```
 
 Đạt khi: mọi nguồn trừ `synthetic` có `with_skills` > 0; `tinix` có ~46.727 tin `active`; bronze có hai dòng
-(`backfill.tinix` 560.131 và `jobs.raw.tinix.v1` với `rows = ids`); truy vấn cuối trả 15 kỹ năng.
+(`backfill.tinix` 560.131 và `jobs.raw.tinix.v1` với `rows = ids`); `int_job_totals` theo năm gần số WM ở 3.4;
+truy vấn cuối trả 15 kỹ năng.
+
+Khác biệt có chủ ý với số WM (ghi vào báo cáo, không phải lỗi):
+- WM bỏ thêm 93 tin quá ngắn (lọc chất lượng, không phải trùng) – BD không áp.
+- Trùng y hệt: WM giữ tin đứng trước trong file, BD giữ `id` nhỏ nhất – số tin bỏ như nhau, đại diện có thể khác.
+- BD so văn bản đã che SĐT/email (che khi nạp), WM so trước khi che – vài tin chỉ khác nhau ở SĐT bị gộp thêm.
+- Bronze có ít hơn bản gốc 20 tin (606.858 so với 606.878): `ingest_tinix` bỏ tin không có tiêu đề khi đọc; từ 11/12 log in `skipped_no_title` – `<cần đo: chạy lại ingest một năm để xác nhận đủ 20>`.
 
 ### Nếu hỏng
 
@@ -75,6 +97,7 @@ bash scripts/trino.sh "SELECT year, category_source, skill_id, job_count, round(
 | dbt "Connection refused" | `kubectl get pod -n serving` và `kubectl describe pod -n serving -l app.kubernetes.io/component=coordinator \| grep -A5 "Last State"` |
 | Job Spark chạy tay `OOMKilled` | Thêm `EXECUTOR_OVERHEAD=2g` (Python nặng) hoặc `EXECUTOR_MEMORY=2g` (nếu log là `java.lang.OutOfMemoryError`) |
 | Muốn dừng DAG giữa chừng | Run đang chạy → ✓/✗ → Mark as failed; rồi `bash scripts/demo-mode.sh streaming` |
+| `dedup_jobs` bị `OOMKilled` | `EXECUTOR_OVERHEAD=2560m EXECUTOR_MEMORY=768m` (phần Python chuẩn hóa văn bản ăn bộ nhớ ngoài heap) |
 
 Lệnh chạy tay từng job (Airflow tắt bằng `bash scripts/demo-mode.sh streaming`, bật lại bằng `... airflow`):
 
@@ -82,6 +105,7 @@ Lệnh chạy tay từng job (Airflow tắt bằng `bash scripts/demo-mode.sh st
 DRIVER_MEMORY=1g EXECUTOR_MEMORY=1536m EXECUTOR_OVERHEAD=1536m bash deploy/spark/submit.sh silver_job_postings --chunks 4
 DRIVER_MEMORY=1g EXECUTOR_MEMORY=1536m EXECUTOR_OVERHEAD=1536m bash deploy/spark/submit.sh silver_job_history
 DRIVER_MEMORY=1g EXECUTOR_MEMORY=1536m EXECUTOR_OVERHEAD=1536m bash deploy/spark/submit.sh gx_silver
+DRIVER_MEMORY=1g EXECUTOR_MEMORY=1g EXECUTOR_OVERHEAD=2g bash deploy/spark/submit.sh dedup_jobs --full
 DRIVER_MEMORY=1g EXECUTOR_MEMORY=1g EXECUTOR_OVERHEAD=2g bash deploy/spark/submit.sh enrich_jobs
 DRIVER_MEMORY=1g EXECUTOR_MEMORY=1536m EXECUTOR_OVERHEAD=1536m bash deploy/spark/submit.sh maintenance_iceberg
 ```

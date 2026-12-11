@@ -1,6 +1,7 @@
--- gold.mart_skill_demand_yearly – contract joblens/schemas/tables/gold/mart_skill_demand_yearly.yaml 0.1.0
+-- gold.mart_skill_demand_yearly – contract joblens/schemas/tables/gold/mart_skill_demand_yearly.yaml 0.2.0
 -- Nhu cầu kỹ năng theo năm × nhóm ngành (UC002 trên Tinix: chỉ có năm đăng). Kỹ năng từ silver.job_skills
--- (enrich_jobs, từ điển WM). Đếm theo job_uid; bỏ synthetic.
+-- (enrich_jobs, từ điển WM). Chỉ đếm tin đại diện sau bỏ trùng (silver.job_dedup – cùng luật với báo cáo WM),
+-- bỏ synthetic; phần đếm và mẫu số tính sẵn ở staging.int_* (bài học 6.3).
 -- * year = năm của posted_date, lùi về năm của first_seen_ts (Tinix đường lô: 01/01 của năm đăng; đường luồng:
 --   lúc replay – năm 2026).
 -- * Khoảng tin cậy 95% Wilson cho share; chênh lệch so với năm trước kèm khoảng tin cậy Newcombe (phương pháp 10,
@@ -8,27 +9,18 @@
 --   bài nhu cầu kỹ năng của Web Mining, để hai bên không gọi "xu hướng" khác nhau trên cùng dữ liệu.
 -- * Năm trước có tin nhưng không có kỹ năng này: share năm trước = 0 (vẫn tính chênh lệch và khoảng tin cậy).
 {% set z = 1.959964 %}
-with jobs as (
-    select
-        p.job_uid,
-        year(coalesce(p.posted_date, cast(p.first_seen_ts as date))) as year,
-        coalesce(p.category_source, 'unknown') as category_source
-    from {{ source('silver', 'job_postings') }} p
-    where p.source <> 'synthetic'
-),
-
 -- đếm theo (năm, ngành, kỹ năng) đã tính sẵn một lần ở staging.int_skill_job_counts (lý do: xem file đó);
 -- dòng 'ALL' = tổng các ngành (mỗi tin thuộc đúng một ngành)
-counts as (
+with counts as (
     select year, category_source, skill_id, job_count from {{ ref('int_skill_job_counts') }}
     union all
     select year, 'ALL', skill_id, sum(job_count) from {{ ref('int_skill_job_counts') }} group by year, skill_id
 ),
 
 totals as (
-    select year, category_source, count(*) as total_jobs from jobs group by year, category_source
+    select year, category_source, total_jobs from {{ ref('int_job_totals') }}
     union all
-    select year, 'ALL', count(*) from jobs group by year
+    select year, 'ALL', sum(total_jobs) from {{ ref('int_job_totals') }} group by year
 ),
 
 -- (năm, ngành, kỹ năng) của năm có kỹ năng và năm liền trước → năm trước có tin mà thiếu kỹ năng thì share = 0

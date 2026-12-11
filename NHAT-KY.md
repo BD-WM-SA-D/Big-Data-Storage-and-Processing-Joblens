@@ -2,6 +2,14 @@
 
 Chỉ ghi sự kiện đáng nhớ: đổi hợp đồng hoặc file cấu hình chung, ghép hệ thống, chốt số liệu, quyết định quan trọng. Việc thường ngày đã có lịch sử git. Mục mới đặt trên cùng, vài dòng là đủ – xem [repo-routing](https://github.com/BD-WM-SA-D/joblens/blob/main/docs/repo-routing.md), mục Nhật ký.
 
+## 2026-12-11 · LTD6205 · không qua PR
+
+- **Thêm:** `spark-jobs/dedup_jobs.py` – áp luật bỏ trùng của WM (`tinix/clean.py` bước 2–3, hàm `nfc`/`low` của WM ghim commit) trên cả kho tin, ghi `silver.job_dedup` (MERGE chỉ dòng đổi nhóm; bỏ qua khi silver không đổi); task `dedup_jobs` trong DAG; dbt `staging.int_unique_jobs`, `staging.int_job_totals`; test so kết quả với bản sao nguyên văn luật WM.
+- **Sửa:** `gold.mart_skill_demand_yearly`, `gold.mart_benefit_share_yearly` chỉ đếm tin đại diện (khớp báo cáo WM: 606.878 → ~452 nghìn tin); bảo trì Iceberg thêm `silver.job_dedup`; ADR 0002, `kien-truc.md`.
+- **Lý do:** báo cáo WM 11/12 đếm Tinix sau bỏ trùng; gold của BD đếm cả tin trùng nên hai báo cáo lệch số.
+- **Ảnh hưởng repo khác:** `joblens` – PR `feat/bd-ghi-job-dedup` (`silver.job_dedup` 0.2.0 đổi bên ghi sang BD, gold theo năm 0.2.0) phải merge trước, rồi `uv lock --upgrade-package joblens-contracts`; WM – đổi luật bỏ trùng thì báo BD đổi `WM_LIB_REF`. Đã nhắn nhóm: <chưa>.
+- **AI:** Claude Code – dedup_jobs, dbt, DAG, test, docs; <người kiểm tra> đã kiểm tra
+
 ## 2026-12-07 · LTD6205 · không qua PR
 
 - **Thêm:** `spark-jobs/ingest_tinix.py` (Tinix → bronze bằng Spark, → Kafka `jobs.raw.tinix.v1`), `spark-jobs/enrich_jobs.py` (thư viện WM ghim commit → `silver.job_skills`, `silver.job_benefits`), `deploy/data/upload-tinix.sh`, `replay-tinix.sh`, topic `jobs.raw.tinix.v1`, dbt `mart_skill_demand_yearly` (khoảng tin cậy Wilson/Newcombe), `mart_benefit_share_yearly`, ADR 0002, `docs/thi-nghiem-tinix.md`, test.

@@ -82,6 +82,7 @@ def test_dag_jobs_exist_in_spark_image():
         "silver_job_postings",
         "silver_job_history",
         "gx_silver",
+        "dedup_jobs",
         "enrich_jobs",
         "analytics_spark",
         "maintenance_iceberg",
@@ -113,7 +114,8 @@ def test_dag_parses_with_airflow():
     assert dag.task_dict["silver_job_history"].downstream_task_ids == {
         "gx_validate_silver"
     }
-    assert dag.task_dict["gx_validate_silver"].downstream_task_ids == {"enrich_jobs"}
+    assert dag.task_dict["gx_validate_silver"].downstream_task_ids == {"dedup_jobs"}
+    assert dag.task_dict["dedup_jobs"].downstream_task_ids == {"enrich_jobs"}
     assert dag.task_dict["enrich_jobs"].downstream_task_ids == {
         "dbt_build_gold",
         "spark_analytics",
@@ -133,10 +135,9 @@ def test_wm_batch_images_replaced_by_enrich_jobs():
     """WM gỡ image batch (PR #9, 06/12/2026): DAG không còn task mining_*, kỹ năng/đãi ngộ do enrich_jobs (Spark, thư
     viện WM ghim commit) tính tăng dần theo updated_ts; trigger với mining_full_refresh để chạy lại mọi tin."""
     src = (DAGS / "joblens_pipeline.py").read_text(encoding="utf-8")
-    assert (
-        "mining_task(" not in src
-        and "ShortCircuitOperator" not in src
-        and "job_dedup" not in src
+    assert "mining_task(" not in src and "ShortCircuitOperator" not in src
+    assert re.search(
+        r'spark_task\("dedup_jobs", "dedup_jobs", \*\*js.PYTHON_HEAVY_MEMORY\)', src
     )
     assert re.search(
         r'spark_task\(\s*"enrich_jobs",\s*"enrich_jobs",\s*\["--changed-since", CHANGED_SINCE\]',
