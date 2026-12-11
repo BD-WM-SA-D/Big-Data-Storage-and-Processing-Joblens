@@ -87,13 +87,29 @@ def wm_reference_kept(rows) -> set[str]:
     """Bước 2–3 của tinix/clean.py, chép nguyên logic (file theo thứ tự id)."""
     df = pd.DataFrame(
         [r for r in rows if r[0] == "tinix"],
-        columns=["source", "id", "year", "job_title", "company_name", "job_description", "requirements"],
+        columns=[
+            "source",
+            "id",
+            "year",
+            "job_title",
+            "company_name",
+            "job_description",
+            "requirements",
+        ],
     )
     df["sort_id"] = df["id"].astype(int)
     df = df.sort_values("sort_id").reset_index(drop=True)
     for c in ("job_title", "company_name", "job_description", "requirements"):
         df[c] = NFC(df[c])
-    df = df[~(LOW(df.job_title) + "|" + LOW(df.company_name) + "|" + LOW(df.job_description)).duplicated()]
+    df = df[
+        ~(
+            LOW(df.job_title)
+            + "|"
+            + LOW(df.company_name)
+            + "|"
+            + LOW(df.job_description)
+        ).duplicated()
+    ]
     df = df.sort_values("year", ascending=False, kind="stable")
     tpl = LOW(df.job_description) + "|" + LOW(df.requirements)
     df = df[~(tpl.duplicated() & (df.job_description.str.len() >= 100))]
@@ -102,11 +118,18 @@ def wm_reference_kept(rows) -> set[str]:
 
 def test_wm_keys_short_description_has_no_template_key():
     pdf = pd.DataFrame(
-        {"title": ["A", "A"], "company_name": ["B", "b"], "description": ["ngắn", LONG], "requirements": ["x", None]}
+        {
+            "title": ["A", "A"],
+            "company_name": ["B", "b"],
+            "description": ["ngắn", LONG],
+            "requirements": ["x", None],
+        }
     )
     full, tpl = D.wm_keys(pdf, NFC, LOW)
     assert full.iloc[0] != full.iloc[1]
-    assert tpl.iloc[0] is None and isinstance(tpl.iloc[1], str) and len(tpl.iloc[1]) == 40
+    assert (
+        tpl.iloc[0] is None and isinstance(tpl.iloc[1], str) and len(tpl.iloc[1]) == 40
+    )
 
 
 def test_order_key_numeric_first():
@@ -130,7 +153,16 @@ def spark():
 
 def _groups(spark, rows):
     pdf = pd.DataFrame(
-        rows, columns=["source", "source_job_id", "year", "title", "company_name", "description", "requirements"]
+        rows,
+        columns=[
+            "source",
+            "source_job_id",
+            "year",
+            "title",
+            "company_name",
+            "description",
+            "requirements",
+        ],
     )
     pdf["job_uid"] = pdf["source"] + ":" + pdf["source_job_id"]
     full, tpl = D.wm_keys(pdf, NFC, LOW)
@@ -141,10 +173,18 @@ def _groups(spark, rows):
             "year": pdf["year"].astype("int32"),
             "order_key": pdf["source_job_id"].map(D.order_key).astype("int64"),
             "full_key": pd.Series(
-                [k if src == "tinix" else None for k, src in zip(full, pdf["source"], strict=True)], dtype=object
+                [
+                    k if src == "tinix" else None
+                    for k, src in zip(full, pdf["source"], strict=True)
+                ],
+                dtype=object,
             ),
             "tpl_key": pd.Series(
-                [k if src == "tinix" else None for k, src in zip(tpl, pdf["source"], strict=True)], dtype=object
+                [
+                    k if src == "tinix" else None
+                    for k, src in zip(tpl, pdf["source"], strict=True)
+                ],
+                dtype=object,
             ),
         }
     )
@@ -154,7 +194,11 @@ def _groups(spark, rows):
 
 def test_same_representatives_as_wm_clean(spark):
     g = _groups(spark, ROWS)
-    reps = {uid.split(":", 1)[1] for uid, (grp, _) in g.items() if uid == grp and uid.startswith("tinix:")}
+    reps = {
+        uid.split(":", 1)[1]
+        for uid, (grp, _) in g.items()
+        if uid == grp and uid.startswith("tinix:")
+    }
     assert reps == wm_reference_kept(ROWS)
 
 
@@ -176,7 +220,9 @@ def test_groups_follow_wm_order(spark):
 def test_merge_sql_only_touches_changed_rows():
     sql = D.MERGE_SQL.format(table="lake.silver.job_dedup")
     assert "WHEN MATCHED AND NOT (t.dup_group_id <=> s.dup_group_id" in sql
-    assert "run_id" not in sql.split("THEN UPDATE")[0]  # đổi run_id thôi thì không ghi lại dòng
+    assert (
+        "run_id" not in sql.split("THEN UPDATE")[0]
+    )  # đổi run_id thôi thì không ghi lại dòng
     assert "WHEN NOT MATCHED BY SOURCE THEN DELETE" in sql
 
 
@@ -189,8 +235,20 @@ def test_keys_partition_keeps_none_not_nan(monkeypatch):
     monkeypatch.setitem(sys.modules, "tinix", types.ModuleType("tinix"))
     monkeypatch.setitem(sys.modules, "tinix.clean", fake)
     pdf = pd.DataFrame(
-        [("tinix:1", "tinix", "1", 2025, "A", "B", "ngắn", "x"), ("tinix:2", "tinix", "2", 2025, "A", "C", LONG, "y")],
-        columns=["job_uid", "source", "source_job_id", "year", "title", "company_name", "description", "requirements"],
+        [
+            ("tinix:1", "tinix", "1", 2025, "A", "B", "ngắn", "x"),
+            ("tinix:2", "tinix", "2", 2025, "A", "C", LONG, "y"),
+        ],
+        columns=[
+            "job_uid",
+            "source",
+            "source_job_id",
+            "year",
+            "title",
+            "company_name",
+            "description",
+            "requirements",
+        ],
     )
     out = next(D._keys_partition(iter([pdf])))
     assert out["tpl_key"].iloc[0] is None and isinstance(out["tpl_key"].iloc[1], str)

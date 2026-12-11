@@ -189,3 +189,10 @@ def test_heavy_tasks_get_memory_overhead():
         '"spark.executor.memoryOverhead=2g"' in s and '"spark.executor.memory=1g"' in s
     )
     assert "memoryOverhead" not in js.spark_submit_script("gx_silver")
+
+
+def test_dbt_build_gold_retries_while_trino_restarts():
+    """Trino một node có lúc khởi động lại giữa dbt build (11/12/2026) – dbt phải tự thử lại sau khi Trino lên lại."""
+    src = (DAGS / "joblens_pipeline.py").read_text(encoding="utf-8")
+    block = src[src.index('task_id="dbt_build_gold"') :].split(")\n", 1)[0]
+    assert "retries=3" in block and "retry_delay=timedelta(minutes=3)" in block

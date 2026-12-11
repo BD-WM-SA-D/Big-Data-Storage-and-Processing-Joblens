@@ -30,10 +30,40 @@ def con():
         locs = ["01", "79"] if i < 6 else ["01"]
         rows.append((f"j{i}", "tinix", None, "2025-01-01 00:00:00+00", "IT", "junior", locs, False,
                      (10 + i) * 10**6, (10 + i) * 10**6))  # fmt: skip
-    rows.append(("n1", "tinix", None, "2025-01-01 00:00:00+00", "IT", "junior", [], True, None, None))
-    rows.append(("s1", "synthetic", None, "2025-01-01 00:00:00+00", "IT", "junior", ["01"], False, 1, 1))
-    c.executemany("INSERT INTO silver.job_postings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
-    c.execute(f"CREATE TABLE gold.mart_salary_role_region AS {render('mart_salary_role_region')}")
+    rows.append(
+        (
+            "n1",
+            "tinix",
+            None,
+            "2025-01-01 00:00:00+00",
+            "IT",
+            "junior",
+            [],
+            True,
+            None,
+            None,
+        )
+    )
+    rows.append(
+        (
+            "s1",
+            "synthetic",
+            None,
+            "2025-01-01 00:00:00+00",
+            "IT",
+            "junior",
+            ["01"],
+            False,
+            1,
+            1,
+        )
+    )
+    c.executemany(
+        "INSERT INTO silver.job_postings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows
+    )
+    c.execute(
+        f"CREATE TABLE gold.mart_salary_role_region AS {render('mart_salary_role_region')}"
+    )
     yield c
     c.close()
 

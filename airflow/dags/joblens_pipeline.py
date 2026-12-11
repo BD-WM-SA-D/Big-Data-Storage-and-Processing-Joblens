@@ -146,6 +146,11 @@ with DAG(
         get_logs=True,
         on_finish_action="delete_succeeded_pod",
         startup_timeout_seconds=300,
+        # Trino một node (máy dev) có lúc khởi động lại giữa dbt build khi đọc ~600 nghìn tin Tinix → các model sau
+        # báo "Connection refused". Model gold là bảng dựng lại / tăng dần có khóa nên chạy lại an toàn: thử lại 3
+        # lần, cách 3 phút (Trino lên lại ~1–2 phút). Lần 11/12/2026: try 4 mới xanh khi chỉ có 1 lần thử lại.
+        retries=3,
+        retry_delay=timedelta(minutes=3),
     )
 
     quality = spark_task("gx_validate_silver", "gx_silver")

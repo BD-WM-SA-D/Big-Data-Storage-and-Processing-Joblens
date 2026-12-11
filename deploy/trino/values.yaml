@@ -21,14 +21,17 @@ coordinator:
       includeCoordinator: true
     query:
       maxMemoryPerNode: "600MB"
-  # limit = heap 1400M + ~0,9 GB ngoài heap (metaspace, luồng, bộ đệm trực tiếp). Với limit 1792Mi (sát heap) pod
-  # khởi động lại giữa lần dbt build 2026-10-23 01:47 (dbt báo Trino "Connection refused"; seed + mart chạy song song).
+  # limit = heap 1400M + phần ngoài heap (metaspace, luồng, bộ đệm trực tiếp, bộ nhớ native của trình đọc Parquet/S3).
+  # 1792Mi: pod khởi động lại giữa dbt build 2026-10-23. 2304Mi (~0,9 GB ngoài heap): đủ cho ~50 nghìn tin nhưng với
+  # ~600 nghìn tin Tinix pod bị OOMKilled 33 lần (11/12/2026, Last State OOMKilled exit 137) – heap không đầy (truy vấn
+  # vượt trần thì Trino báo EXCEEDED_LOCAL_MEMORY_LIMIT, không chết), phần tràn là ngoài heap. Nâng limit lên 3 GiB,
+  # giữ heap: ~1,6 GB ngoài heap. Chạy được vì DAG tuần tự – lúc dbt chạy không có job Spark nào.
   resources:
     requests:
       cpu: 250m
-      memory: 1792Mi
+      memory: 2Gi
     limits:
-      memory: 2304Mi
+      memory: 3Gi
 
 worker:
   jvm:
@@ -46,6 +49,13 @@ worker:
 envFrom:
   - secretRef:
       name: joblens-s3
+
+# glibc mặc định mở tới 8 × số lõi vùng cấp phát (arena) cho các luồng – trong container JVM nhiều luồng làm bộ nhớ
+# native phình ra ngoài heap. Giới hạn 2 arena: cách thường dùng cho JVM chạy trong container (bài học 6.3, OOMKilled
+# 11/12/2026).
+env:
+  - name: MALLOC_ARENA_MAX
+    value: "2"
 
 catalogs:
   iceberg: |

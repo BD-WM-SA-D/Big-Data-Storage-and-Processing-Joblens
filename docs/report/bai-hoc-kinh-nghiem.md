@@ -279,7 +279,11 @@ nguyên văn giữa các báo cáo).
   Lần chạy 11/12 (đã có bảng trung gian): các bảng staging và mart theo năm xong trong vài giây (int_unique_jobs
   500.981 dòng, 4,2 s), nhưng `mart_salary_role_region` vượt trần: `count(distinct job_uid)` trên 8 grouping set →
   MarkDistinct 367 MB. Viết lại không dùng distinct (nhóm có tỉnh đếm mọi dòng, nhóm 'ALL' tỉnh chỉ đếm dòng tỉnh đầu
-  tiên của tin). Kết quả sau sửa: `<cần đo: thời gian dbt_build_gold, PASS/ERROR>`.
+  tiên của tin). Sau sửa, dbt xanh một lần (PASS=70) nhưng lần sau pod Trino bị **OOMKilled** giữa chừng (33 lần khởi
+  động lại) – không phải truy vấn vượt trần (lỗi đó Trino báo rõ, không chết) mà tràn bộ nhớ ngoài heap của container.
+  Nâng limit 2304Mi → 3 GiB (giữ heap 1400M), `MALLOC_ARENA_MAX=2`, dbt tự thử lại. Kết quả: `<cần đo: PASS/ERROR,
+  số lần Trino khởi động lại trong một lần DAG chạy>`. Bài học kép: "Connection refused" từ Trino thì xem Last State
+  của pod trước khi sửa SQL – cùng triệu chứng, hai nguyên nhân khác nhau (truy vấn vượt trần vs container OOM).
 - **Điều rút ra:** trên engine không materialize CTE, CTE dùng nhiều lần là truy vấn chạy nhiều lần; với dữ liệu lớn,
   tách phần nặng thành bảng trung gian. Bỏ trùng trước khi nối để bảng băm nhỏ.
 
