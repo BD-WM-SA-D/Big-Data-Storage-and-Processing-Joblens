@@ -17,6 +17,8 @@ Dùng làm nguồn cho `docs/thi-nghiem-tinix.md`, `deploy/compat.md` và `docs/
 | Lịch sử (`silver_job_history`) | 612.270 phiên bản |
 | Kỹ năng / đãi ngộ (`enrich_jobs --sources tinix`) | 462.717 dòng kỹ năng, 192.761 tin Tinix có ≥ 1 kỹ năng (34 %); 3.281.411 dòng đãi ngộ |
 | Gold (dbt, lần 2) | `dim_company` 105.481 dòng (14,9 s); `mart_hiring_weekly` 1.802 dòng (43,3 s); các mart theo năm hỏng – mục 2.8 |
+| Bỏ trùng (`dedup_jobs`, 11/12, 4 m 23 s) | 606.858 tin → trùng y hệt bỏ 63.811 → trùng mẫu bỏ 91.046 → **452.001 tin đại diện** (WM: 452.033). Theo năm: 2022 90.242 · 2023 99.356 · 2024 110.896 · 2025 109.012 · 2026 42.495 |
+| dbt gold (11/12, lần 3) | staging xong (`int_unique_jobs` 500.981 dòng, 4,2 s); `mart_benefit_share_yearly` 8.452 dòng; `mart_salary_role_region` vượt 600 MB (count distinct) rồi Trino ngừng – mục 2.9 |
 | Bảo trì Iceberg | 4 m 29 s (silver), 3 m 46 s (job_skills + job_benefits) |
 
 Tỉ lệ kỹ năng 34 % thấp vì từ điển WM thiên về IT, Tinix trải mọi ngành – báo nhóm Web Mining.
@@ -33,6 +35,7 @@ Tỉ lệ kỹ năng 34 % thấp vì từ điển WM thiên về IT, Tinix trả
 | 2.6 | GX hỏng: 15,43 % tin không có tỉnh (ngưỡng ≤ 10 %) | Tinix ghi địa chỉ đầy đủ ("… - Quận 1 - TP. Hồ Chí Minh"), code chỉ tách theo dấu phẩy | Đọc địa chỉ từ phải sang trái, có chặn nhầm "Phường Hiệp Bình Phước" → Bình Phước (eb06b53) |
 | 2.7 | DAG: `enrich_jobs` hỏng `CAST_INVALID_INPUT '""'`; Airflow vẫn dùng image cũ | Tham số bị `shlex.quote` trước khi Airflow render template có nháy đơn; Variable image chỉ đổi khi chạy lại `deploy/airflow/install.sh` | Template chỉ dùng nháy kép; bộ nhớ cho task nặng; `--sources` không xóa bảng của nguồn khác (a4b3b21) |
 | 2.8 | `dbt_build_gold`: `EXCEEDED_LOCAL_MEMORY_LIMIT` 600 MB ở `mart_benefit_share_yearly`, sau đó Trino "Connection refused" | (a) dbt chạy song song `spark_analytics`; (b) Trino không lưu tạm CTE – mart theo năm chạy lại phép nối silver × kỹ năng/đãi ngộ nhiều lần cùng lúc, bỏ trùng sau khi nối 3,28 triệu dòng | DAG tuần tự; bảo trì cả job_skills/job_benefits; bảng trung gian `staging.int_*_job_counts` tính phần nặng một lần (commit này) |
+| 2.9 | `mart_salary_role_region`: `EXCEEDED_LOCAL_MEMORY_LIMIT` (MarkDistinct 367 MB), sau đó Trino "Connection refused" | `count(distinct job_uid)` trên 8 grouping set với ~600 nghìn tin (tách theo tỉnh) | Bỏ distinct: nhóm có tỉnh đếm mọi dòng, nhóm 'ALL' tỉnh chỉ dòng tỉnh đầu tiên của tin (commit này) |
 
 Bài học cho báo cáo (viết đầy đủ sau):
 - Giới hạn thật là bộ nhớ ngoài heap Java (Python, Arrow, giải nén), không phải heap – tăng `memoryOverhead`, giảm heap.

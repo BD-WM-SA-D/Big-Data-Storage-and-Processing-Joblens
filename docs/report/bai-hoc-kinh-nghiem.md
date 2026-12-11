@@ -276,7 +276,10 @@ nguyên văn giữa các báo cáo).
   dùng phần đếm 3–6 lần (grid, wilson, năm trước) nên phép nối silver × kỹ năng/đãi ngộ chạy lại từng ấy lần cùng
   lúc, và bỏ trùng sau khi nối 3,28 triệu dòng. Tách bảng trung gian `staging.int_skill_job_counts`,
   `staging.int_benefit_job_counts`: bỏ trùng (job_uid, nhóm) trước khi nối, nối một lần; mart chỉ đọc bảng nhỏ.
-  Kết quả: `<cần đo: thời gian dbt_build_gold, PASS/ERROR>`.
+  Lần chạy 11/12 (đã có bảng trung gian): các bảng staging và mart theo năm xong trong vài giây (int_unique_jobs
+  500.981 dòng, 4,2 s), nhưng `mart_salary_role_region` vượt trần: `count(distinct job_uid)` trên 8 grouping set →
+  MarkDistinct 367 MB. Viết lại không dùng distinct (nhóm có tỉnh đếm mọi dòng, nhóm 'ALL' tỉnh chỉ đếm dòng tỉnh đầu
+  tiên của tin). Kết quả sau sửa: `<cần đo: thời gian dbt_build_gold, PASS/ERROR>`.
 - **Điều rút ra:** trên engine không materialize CTE, CTE dùng nhiều lần là truy vấn chạy nhiều lần; với dữ liệu lớn,
   tách phần nặng thành bảng trung gian. Bỏ trùng trước khi nối để bảng băm nhỏ.
 
@@ -368,7 +371,8 @@ nguyên văn giữa các báo cáo).
 - **Giải pháp:** (c) – `spark-jobs/dedup_jobs.py`; kiểm thử so tập tin đại diện với bản sao nguyên văn bước 2–3 của
   `tinix/clean.py` trên các ca biên. Kiểm thử bắt được hai lỗi trước khi lên cụm: pandas 3 đổi `None` thành `NaN` →
   Spark nhận chuỗi "nan" và gộp mọi tin mô tả ngắn vào một nhóm; join một DataFrame với chính nó làm Spark gán nhầm cột
-  cùng gốc → đổi sang cửa sổ theo `exact_rep`. Kết quả trên cụm: `<cần đo: số tin đại diện so với 452.033>`.
+  cùng gốc → đổi sang cửa sổ theo `exact_rep`. Kết quả trên cụm (11/12, 4 phút 23 giây): 606.858 tin → bỏ trùng y hệt
+  63.811 (WM 63.808) → bỏ trùng mẫu 91.046 (WM 91.037) → **452.001 tin đại diện (WM 452.033, lệch 0,007 %)**.
 - **Điều rút ra:** khi chạy lại luật của nhóm khác ở quy mô lớn, kiểm thử bằng chính luật gốc làm "đáp án"; ranh giới
   pandas ↔ Spark (kiểu thiếu giá trị, Arrow) là chỗ dễ sai lặng lẽ nhất.
 
