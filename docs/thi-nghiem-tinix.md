@@ -51,7 +51,7 @@ Lần chạy 08–11/12/2026 trên máy dev (WSL 11 GiB, k3d 3 node); quá trìn
 | G6 | `<cần đo>` | |
 | G7 | 2025, mọi ngành: Excel 14,5 % (yoy có ý nghĩa), tin học văn phòng 11,4 %, Word 9,6 %, AutoCAD 5,9 %, Photoshop 3,1 %, phân tích dữ liệu 2,3 %, Canva 1,4 %, CapCut 1,2 %. So với WM (Excel 12,1 % → 14,3 % 2022 → 2025): cùng chiều; đối chiếu theo ngành `<cần đo>` | một phần |
 | G8 | kill (giết driver sau 20 s, đã ghi 2.200/3.000): bronze ghi thêm 3.000 = 3.000 message, 0 trùng, bắt kịp 151 s. crash (tự sập sau commit, đã ghi 1.200/3.000): 3.000 = 3.000, 0 trùng, **1 batch bỏ qua vì đã ghi**, bắt kịp 172 s | ✅ |
-| G9 | `<cần đo>` (lần đầu lỗi cú pháp `$snapshots` trong script – đã sửa) | |
+| G9 | `gold.mart_skill_demand_yearly` 21.939 dòng → DELETE nhầm 10.876 (còn 11.063) → `FOR VERSION AS OF` snapshot cũ đọc đủ 21.939 → `rollback_to_snapshot` về 21.939 trong 1,9 giây (chỉ đổi con trỏ metadata). Hai lần chạy đầu hỏng ở cú pháp truy vấn của script (`$snapshots` cần nháy kép; `summary[...]` lỗi khi thiếu khóa) – đã sửa | ✅ |
 
 Cả pipeline (8 task, DAG tuần tự) lần đầu xanh trọn trên dữ liệu Tinix: 44 phút 37 giây (11/12/2026 20:38 → 21:23):
 silver 1 m 16 s · history 35 s · GX ~2 m · dedup 37 s · enrich ~18 m · dbt 1 m 29 s · spark_analytics ~17 m ·

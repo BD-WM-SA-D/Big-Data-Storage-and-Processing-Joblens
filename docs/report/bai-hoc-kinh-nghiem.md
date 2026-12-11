@@ -439,8 +439,9 @@ nguyên văn giữa các báo cáo).
 - **Đã thử:** (1) sao lưu bucket S3 định kỳ – tốn gấp đôi dung lượng, khôi phục chậm; (2) dựng lại bằng `dbt build` – đúng
   với bảng dbt, nhưng mất thời gian và không dùng được cho bảng tăng dần đã mất lịch sử.
 - **Giải pháp:** dùng lịch sử snapshot của Iceberg: đọc lại dữ liệu cũ bằng `FOR VERSION AS OF`, quay bảng về snapshot
-  trước lỗi bằng `rollback_to_snapshot` – chỉ đổi con trỏ metadata. Demo: `scripts/demo-time-travel.sh`. Kết quả:
-  `<cần đo>` (số dòng trước/sau, thời gian rollback).
+  trước lỗi bằng `rollback_to_snapshot` – chỉ đổi con trỏ metadata. Demo: `scripts/demo-time-travel.sh`. Kết quả
+  (11/12/2026, `gold.mart_skill_demand_yearly`): 21.939 dòng → xóa nhầm 10.876 → time travel đọc đủ 21.939 →
+  rollback về 21.939 trong 1,9 giây, không chép dữ liệu.
 - **Điều rút ra:** định dạng bảng có snapshot cho "sao lưu" miễn phí trong cửa sổ giữ snapshot; vì vậy
   `expire_snapshots` (bảo trì) phải giữ đủ lâu để kịp phát hiện lỗi.
 
