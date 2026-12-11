@@ -98,7 +98,9 @@ RECOVER=$(( $(date +%s) - t0 ))
 B1=$(bronze_n)
 DUP=$(v "SELECT count(*) - count(DISTINCT (kafka_partition, kafka_offset)) FROM iceberg.bronze.jobs_raw WHERE kafka_topic = '$TOPIC'")
 D=$(driver)
-SKIPPED=$([ -n "$D" ] && kubectl logs -n "$NS" "$D" 2>/dev/null | grep -c "đã có trong" || echo 0)
+# grep -c in "0" và trả mã 1 khi không khớp – "|| echo 0" in thêm một số 0 nữa (bảng kết quả 11/12 có ô "0 0")
+SKIPPED=0
+[ -n "$D" ] && SKIPPED=$(kubectl logs -n "$NS" "$D" 2>/dev/null | grep -c "đã có trong" || true)
 
 echo "==> 6/6 Dừng bronze_jobs"
 [ -z "$D" ] || kubectl delete -n "$NS" "$D" >/dev/null 2>&1 || true

@@ -151,7 +151,9 @@ nguyên văn giữa các báo cáo).
   bảng metadata `jobs_raw.snapshots` (`bronze_jobs.append_once`) – chi phí theo số snapshot, không theo số dòng. Query id
   lấy từ local property `sql.streaming.queryId`, giữ nguyên qua restart vì nằm trong checkpoint. Kiểm bằng
   `scripts/test-exactly-once.sh` hai kịch bản: giết driver ngẫu nhiên, và tự sập đúng sau commit Iceberg trước
-  checkpoint. Kết quả: `<cần đo>`.
+  checkpoint. Kết quả (11/12/2026, 3.000 tin Tinix 2026, 50 tin/s): giết driver khi đã ghi 2.200 → bronze đủ 3.000,
+  0 trùng, bắt kịp sau 151 s; tự sập sau commit khi đã ghi 1.200 → đủ 3.000, 0 trùng, 1 batch được nhận ra là đã ghi
+  và bỏ qua – đúng tình huống mà bản cũ sẽ ghi trùng.
 - **Điều rút ra:** exactly-once là tính chất của cả đường đi, không của từng thành phần: nguồn phát lại được +
   checkpoint + sink idempotent theo batch. Phải thử bằng cách làm sập đúng chỗ, không suy ra từ tài liệu.
 

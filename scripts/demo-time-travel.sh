@@ -12,14 +12,16 @@ T="${1:-gold.mart_salary_role_region}"
 SCHEMA="${T%%.*}"; NAME="${T#*.}"
 [ "$SCHEMA" = gold ] || { echo "Chỉ dùng cho bảng gold (dbt dựng lại được)"; exit 1; }
 FQ="iceberg.${SCHEMA}.${NAME}"
+# bảng metadata của Iceberg trong Trino: tên có "$" phải đặt trong nháy kép (lỗi cú pháp ở lần chạy 11/12/2026)
+SNAPS="iceberg.${SCHEMA}.\"${NAME}\$snapshots\""
 v() { TRINO_FORMAT=CSV_UNQUOTED bash scripts/trino.sh "$1" | tail -1; }
 q() { echo "    SQL> $1"; bash scripts/trino.sh "$1"; echo; }
 
 echo "==> 1. Trạng thái hiện tại"
-SNAP=$(v "SELECT snapshot_id FROM ${FQ}\$snapshots ORDER BY committed_at DESC LIMIT 1")
+SNAP=$(v "SELECT snapshot_id FROM ${SNAPS} ORDER BY committed_at DESC LIMIT 1")
 N0=$(v "SELECT count(*) FROM ${FQ}")
 echo "    snapshot hiện tại: $SNAP; $N0 dòng"
-q "SELECT committed_at, snapshot_id, operation, summary['added-records'] AS added, summary['deleted-records'] AS deleted FROM ${FQ}\$snapshots ORDER BY committed_at DESC LIMIT 5"
+q "SELECT committed_at, snapshot_id, operation, summary['added-records'] AS added, summary['deleted-records'] AS deleted FROM ${SNAPS} ORDER BY committed_at DESC LIMIT 5"
 
 echo "==> 2. Mô phỏng một lần chạy lỗi: xóa nhầm một nửa bảng"
 bash scripts/trino.sh "DELETE FROM ${FQ} WHERE rand() < 0.5" >/dev/null

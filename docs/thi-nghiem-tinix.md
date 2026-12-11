@@ -38,19 +38,24 @@ lưu trữ/xử lý được bao nhiêu. Mọi số để `<cần đo>` tới kh
 
 ## 3. Kết quả
 
-`<cần đo>` – điền sau khi chạy; thêm một dòng `deploy/compat.md` (commit BD, `WM_LIB_REF`, số tin).
+Lần chạy 08–11/12/2026 trên máy dev (WSL 11 GiB, k3d 3 node); quá trình và lỗi gặp phải ở
+[`van-hanh-tinix.md`](van-hanh-tinix.md). Chỗ còn `<cần đo>` là chưa đo – không điền số ước.
 
 | # | Kết quả | Đạt? |
 |---|---|---|
-| G1 | `<cần đo>` | |
-| G2 | `<cần đo>` | |
-| G3 | `<cần đo>` | |
-| G4 | `<cần đo>` | |
-| G5 | `<cần đo>` | |
+| G1 | bronze `backfill.tinix` 560.131 dòng = 560.131 id (2022: 111.029 · 2023: 129.674 · 2024: 159.046 · 2025: 160.382), nạp từng năm; năm 2025 lần đầu executor OOMKilled, sửa bằng `persist(DISK_ONLY)` + overhead. Chạy lại lần hai: `<cần đo: 'inserted' của lần chạy lại>`; thời gian mỗi năm `<cần đo>` | một phần |
+| G2 | parquet 2022–2025 (bản gốc, theo báo cáo WM) 560.142 tin; bronze 560.131 – chênh 11 = tin không có tiêu đề bị bỏ khi đọc (`<cần đo: log skipped_no_title>`) | `<cần đo>` |
+| G3 | GX lần đầu 14/15 – `has_location` 15,43 % thiếu (ngưỡng 10 %): lỗi đọc địa chỉ đầy đủ, sửa code → Tinix có tỉnh 83,3 % → 95,6 % (94,1 % khi có cả tin 2026), GX 15/15. Có lương 98,4 % | ✅ |
+| G4 | DAG chạy toàn bộ (11/12): `enrich_jobs` ~18 phút cho toàn bộ kho (~656 nghìn tin không synthetic ⇒ ~600 tin/s, 1 executor 1g + 2g overhead). Tinix có ≥ 1 kỹ năng: 213.896/606.858 tin (35 %). Đường cong theo số executor `<cần đo>`; lượt tăng dần `<cần đo>` | một phần |
+| G5 | replay toàn bộ 46.727 tin 2026 ở 200 tin/s; `bronze_jobs --once` đọc lại từ Kafka sau đó: 46.727 dòng, `rows = ids`. Độ trễ p95 `<cần đo>` | một phần |
 | G6 | `<cần đo>` | |
-| G7 | `<cần đo>` | |
-| G8 | `<cần đo>` | |
-| G9 | `<cần đo>` | |
+| G7 | 2025, mọi ngành: Excel 14,5 % (yoy có ý nghĩa), tin học văn phòng 11,4 %, Word 9,6 %, AutoCAD 5,9 %, Photoshop 3,1 %, phân tích dữ liệu 2,3 %, Canva 1,4 %, CapCut 1,2 %. So với WM (Excel 12,1 % → 14,3 % 2022 → 2025): cùng chiều; đối chiếu theo ngành `<cần đo>` | một phần |
+| G8 | kill (giết driver sau 20 s, đã ghi 2.200/3.000): bronze ghi thêm 3.000 = 3.000 message, 0 trùng, bắt kịp 151 s. crash (tự sập sau commit, đã ghi 1.200/3.000): 3.000 = 3.000, 0 trùng, **1 batch bỏ qua vì đã ghi**, bắt kịp 172 s | ✅ |
+| G9 | `<cần đo>` (lần đầu lỗi cú pháp `$snapshots` trong script – đã sửa) | |
+
+Cả pipeline (8 task, DAG tuần tự) lần đầu xanh trọn trên dữ liệu Tinix: 44 phút 37 giây (11/12/2026 20:38 → 21:23):
+silver 1 m 16 s · history 35 s · GX ~2 m · dedup 37 s · enrich ~18 m · dbt 1 m 29 s · spark_analytics ~17 m ·
+bảo trì ~3 m 24 s. Bỏ trùng theo luật WM: 452.001 tin đại diện (WM 452.033).
 
 ## 4. Rủi ro đã biết
 
