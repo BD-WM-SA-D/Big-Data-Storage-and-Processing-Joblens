@@ -54,6 +54,9 @@ def con():
     skills.append(("k0", "joblens:python"))
     jobs.append(("s1", "synthetic", None, "2025-01-01 00:00:00+00", "IT", "x"))
     skills.append(("s1", "joblens:python"))
+    # nguồn khác Tinix (VietJobs 2025) không vào mart theo năm (contract 0.2.1) – nếu lọt sẽ làm 71/110 thành 72/111
+    jobs.append(("v1", "vietjobs", None, "2025-01-01 00:00:00+00", "IT", "Bảo hiểm"))
+    skills.append(("v1", "joblens:python"))
 
     c.execute(
         "CREATE TABLE silver.job_postings (job_uid VARCHAR, source VARCHAR, posted_date DATE, "

@@ -1,4 +1,4 @@
--- gold.mart_benefit_share_yearly – contract joblens/schemas/tables/gold/mart_benefit_share_yearly.yaml 0.2.0
+-- gold.mart_benefit_share_yearly – contract joblens/schemas/tables/gold/mart_benefit_share_yearly.yaml 0.2.1
 -- Tỉ lệ tin hứa từng nhóm đãi ngộ theo năm × nhóm ngành, từ silver.job_benefits (enrich_jobs, luật WM).
 -- * Mẫu số: tin có trường benefits không rỗng – tin không ghi quyền lợi không bị coi là "không hứa".
 -- * Chỉ tin đại diện sau bỏ trùng (silver.job_dedup); một tin nhắc một nhóm nhiều câu vẫn tính một lần; bỏ synthetic.

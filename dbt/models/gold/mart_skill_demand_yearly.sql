@@ -1,4 +1,4 @@
--- gold.mart_skill_demand_yearly – contract joblens/schemas/tables/gold/mart_skill_demand_yearly.yaml 0.2.0
+-- gold.mart_skill_demand_yearly – contract joblens/schemas/tables/gold/mart_skill_demand_yearly.yaml 0.2.1
 -- Nhu cầu kỹ năng theo năm × nhóm ngành (UC002 trên Tinix: chỉ có năm đăng). Kỹ năng từ silver.job_skills
 -- (enrich_jobs, từ điển WM). Chỉ đếm tin đại diện sau bỏ trùng (silver.job_dedup – cùng luật với báo cáo WM),
 -- bỏ synthetic; phần đếm và mẫu số tính sẵn ở staging.int_* (bài học 6.3).
