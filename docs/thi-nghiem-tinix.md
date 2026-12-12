@@ -87,7 +87,14 @@ Lượt manual 12/12 18:03 (code 7937c26, đã tách phép tổng hợp): `spark
 **565,2 s** (một stage 2 task × ~280 s); các bước khác: `cache_jobs` 23,9 s · `cache_job_locations` 9,2 s · `pivot`
 17,1 s · `skew` 2,1 s · `activity_join` 24,1 s · `statistics` 9,9 s · `upload_plans` 6,6 s. Giả thuyết Expand sai
 một phần: tái hiện đúng cấu hình cụm (31 partition, 1 lõi) thấy nguyên nhân là ba window chồng lên kế hoạch lười –
-292,8 s; tính trước 34 dòng rồi áp window: 11,3 s (bài học 2.6). Trên cụm `<cần đo>`.
+292,8 s; tính trước 34 dòng rồi áp window: 11,3 s (bài học 2.6).
+
+Lượt manual 12/12 18:42 (image `0.1.0-b6f9f5f`, mô hình bỏ qua): `spark_analytics` **4 m 26 s** (11:49:48 → 11:54:14
+UTC): `cache_jobs` 35,0 s · `cache_job_locations` 7,2 s · `salary_by_province` **60,8 s** (trước 565,2 s) · `pivot`
+22,2 s · `skew` 3,1 s · `activity_join` 41,7 s · `statistics` 7,8 s · `upload_plans` 3,6 s · `write_mongo` 18,0 s.
+Log có hai lỗi `KubernetesClientException` (timeout 10 s khi driver hỏi API server danh sách pod executor) – không
+làm hỏng job; lần thứ hai xảy ra lúc dừng SparkSession. Tổng kết `spark_analytics`: 20 m 28 s → 17 m 50 s (mẫu mô
+hình) → 11 m 25 s (mô hình mỗi 24 giờ) → 4 m 26 s (window trên 34 dòng đã tính).
 
 ## 4. Rủi ro đã biết
 

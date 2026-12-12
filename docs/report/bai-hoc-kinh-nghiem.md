@@ -115,7 +115,8 @@ nguyên văn giữa các báo cáo).
   lên kế hoạch lười của ba phép tổng hợp** (một window không phân vùng) mất 292,8 s. Tính trước 34 dòng rồi mới áp
   window: 12,5 s.
 - **Giải pháp:** `salary_by_province` collect 34 dòng tổng hợp về driver, tạo lại DataFrame rồi mới áp window
-  (dense_rank theo vùng, tỉ trọng, cộng dồn) – cục bộ 292,8 s → 11,3 s; trên cụm: `<cần đo>`. Giữ cả việc tách phép
+  (dense_rank theo vùng, tỉ trọng, cộng dồn) – cục bộ 292,8 s → 11,3 s; trên cụm (12/12 18:49, image `0.1.0-b6f9f5f`) 565,2 s → **60,8 s**, cả task
+  `spark_analytics` từ 20 m 28 s (11/12) còn **4 m 26 s**. Giữ cả việc tách phép
   tổng hợp và đo từng bước.
 - **Điều rút ra:** đo từng bước trước khi tối ưu – hai lần đoán đầu (MLlib, Expand) đều chỉ đúng một phần; bản tái
   hiện phải giống môi trường thật (số partition, số lõi, cache) mới tin được; với kết quả nhỏ (vài chục dòng) nên
