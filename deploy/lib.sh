@@ -38,7 +38,10 @@ image_tag() {
 # Bỏ qua bước nạp (mất vài phút với image Spark ~2 GB) nếu mọi node đã có đúng image đó.
 build_import() {
   echo "==> Build image $1"
-  docker build -q -t "$1" -f "$2" "$3"
+  # "exit" chứ không "return": hàm này còn được gọi trong $(...) (spark_image), nơi set -e không có hiệu lực –
+  # 12/12/2026 build lỗi (máy hết RAM) mà script vẫn chạy tiếp tới k3d image import.
+  docker build -q -t "$1" -f "$2" "$3" \
+    || { echo "LỖI: build $1 thất bại – kiểm tra RAM (free -h), chạy lại khi DAG không chạy" >&2; exit 1; }
   local id node missing=0
   id="$(docker image inspect -f '{{.Id}}' "$1")"
   for node in $(docker ps --format '{{.Names}}' | grep -E '^k3d-joblens-(server|agent)-[0-9]+$'); do
@@ -48,7 +51,7 @@ build_import() {
   if [ "$missing" = 0 ]; then
     echo "    image đã có trên mọi node – bỏ qua k3d image import"
   else
-    k3d image import "$1" -c joblens
+    k3d image import "$1" -c joblens || { echo "LỖI: nạp $1 vào cụm thất bại" >&2; exit 1; }
   fi
 }
 

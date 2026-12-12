@@ -326,6 +326,19 @@ nguyên văn giữa các báo cáo).
 - **Điều rút ra:** ở cluster mode, mã thoát của spark-submit chỉ nói việc nộp job thành công; kết quả thật nằm ở pod
   driver – script phải kiểm nó.
 
+### 7.4. Build image lỗi mà script cài vẫn chạy tiếp (2026-12-12)
+
+- **Vấn đề:** chạy `deploy/airflow/install.sh` lúc DAG theo lịch đang chạy `spark_analytics`: WSL còn 101 MiB trống,
+  node `k3d-joblens-agent-1` NotReady, API server không trả lời trong 32 s (`failed to download openapi`). Lần chạy
+  lại, `docker build` của image Spark lỗi (`no such job` – BuildKit mất tiến trình khi thiếu RAM) nhưng script vẫn chạy
+  tiếp tới `k3d image import` và build image dbt.
+- **Nguyên nhân:** `build_import` được gọi trong `$(...)`; trong command substitution bash không áp dụng `set -e`, nên
+  lỗi build bị nuốt.
+- **Giải pháp:** `build_import` thoát bằng `exit 1` kèm thông báo khi build hoặc import lỗi; quy trình vận hành: tạm
+  dừng DAG (`bash scripts/demo-mode.sh streaming`) trước khi cài lại, bật lại sau.
+- **Điều rút ra:** `set -e` không bảo vệ lệnh trong `$(...)` – script triển khai phải kiểm lỗi tường minh ở bước
+  nặng; và trên một máy, việc build/triển khai tranh RAM với chính pipeline đang chạy.
+
 ## 8. Mở rộng (ngang vs dọc, tự động, dự trù tài nguyên, chi phí)
 
 ### 8.1. Từ máy 16 GB xuống 8 GB (2026-10-20 → 10-22)
