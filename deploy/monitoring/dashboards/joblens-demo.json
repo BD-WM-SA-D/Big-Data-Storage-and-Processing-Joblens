@@ -707,7 +707,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT run_at AS luc_chay,\n       round(model.test_rmse_million_vnd, 2) AS rmse_mo_hinh_trieu,\n       round(model.baseline_median_rmse_million_vnd, 2) AS rmse_doan_trung_vi_trieu,\n       round(model.test_r2_log, 3) AS r2_log,\n       plan_checks.broadcast_join AS broadcast_join,\n       plan_checks.sort_merge_join AS sort_merge_join,\n       plan_checks.bronze_filter_pushed AS partition_pruning\nFROM mongodb.joblens.analytics_runs ORDER BY run_at DESC LIMIT 5",
+          "rawSQL": "SELECT run_at AS luc_chay,\n       round(model.test_rmse_million_vnd, 2) AS rmse_mo_hinh_trieu,\n       round(model.baseline_median_rmse_million_vnd, 2) AS rmse_doan_trung_vi_trieu,\n       round(model.test_r2_log, 3) AS r2_log,\n       plan_checks.broadcast_join AS broadcast_join,\n       plan_checks.sort_merge_join AS sort_merge_join,\n       plan_checks.bronze_filter_pushed AS partition_pruning\nFROM mongodb.joblens.analytics_runs WHERE model IS NOT NULL ORDER BY run_at DESC LIMIT 5",
           "format": 1
         }
       ],

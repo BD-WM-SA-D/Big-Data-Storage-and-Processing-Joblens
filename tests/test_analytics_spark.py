@@ -176,3 +176,14 @@ def test_salary_model_trains_on_fixed_hash_sample(spark, data):
     assert (a["train_rows"], a["test_rows"]) == (b["train_rows"], b["test_rows"])
     full = A.salary_model(loc, max_rows=None)
     assert full["train_rows"] + full["test_rows"] == full["population_rows"]
+
+
+def test_model_due_retrains_only_after_interval():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 12, 10, tzinfo=timezone.utc)
+    assert A.model_due(None, now, 24)  # chưa có mô hình nào
+    assert not A.model_due("2026-12-12T01:00:00+00:00", now, 24)
+    assert A.model_due("2026-12-11T09:59:00+00:00", now, 24)
+    assert A.model_due("2026-12-12T09:00:00", now, 0)  # 0 = mọi lần
+    assert not A.model_due("2026-12-12T09:00:00", now, 24)  # không có múi giờ → UTC

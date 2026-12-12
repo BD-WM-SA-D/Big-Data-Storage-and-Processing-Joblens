@@ -70,7 +70,14 @@ spark_analytics **17 m 50 s** · bảo trì 1 m 46 s. Mart theo năm (chỉ Tini
 Nhận xét trung thực: lấy mẫu mô hình chỉ bớt 2 m 38 s (20 m 28 s → 17 m 50 s, −13 %) – MLlib **không** phải phần chính
 của `spark_analytics`. Phần lớn tổng thời gian giảm (38 → 28 phút) đến từ các task khác (silver, history, dedup) không
 còn 6.000 tin replay để xử lý. Từ commit sau, job in thời gian từng bước (`bước <tên>: N s`, và `step_seconds` trong
-`analytics_runs`) để tìm bước chậm: `<cần đo>`.
+`analytics_runs`) để tìm bước chậm.
+
+Lượt scheduled 12/12 16:04 (image `0.1.0-384b936`, 8/8 xanh, 30 m 47 s; `spark_analytics` 19 m 29 s): `salary_model`
+**403,2 s**, sáu bước còn lại mỗi bước < 10 s. Bước mô hình kết thúc 16:23:30, tức ~9 phút sau khi task bắt đầu
+(16:14:30) và ~10,5 phút trước khi task kết thúc (16:33:59) – phần sau `analyze` (lưu kế hoạch thực thi, ghi MongoDB,
+dừng Spark) chưa được đo: `<cần đo>`. Sửa: mô hình chỉ huấn luyện lại sau 24 giờ (`--model-every-hours`, đọc lần gần
+nhất trong `analytics_runs`); đo thêm `upload_plans`, `write_mongo` và từng collection MongoDB. Thời gian sau sửa
+`<cần đo>`.
 
 ## 4. Rủi ro đã biết
 

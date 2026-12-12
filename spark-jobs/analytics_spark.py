@@ -383,6 +383,35 @@ def analyze(silver, snapshot, bronze, dim, since: datetime, run_model: bool = Tr
     return outputs, summary, plans, (jobs, loc)
 
 
+# ------------------------------------------------------------------ lịch huấn luyện mô hình
+MODEL_EVERY_HOURS = 24
+
+
+def model_due(last_model_run_at: str | None, now: datetime, every_hours: float) -> bool:
+    """Có cần huấn luyện lại mô hình lương không.
+
+    Đo 12/12/2026: bước salary_model mất 403 s (CrossValidator 3 fold × 4 tổ hợp tham số = 12 lần fit + mô hình cuối)
+    dù chỉ trên mẫu 100 nghìn tin, các bước còn lại mỗi bước < 10 s. Lương theo cấp bậc/vùng không đổi theo giờ,
+    nên DAG chạy mỗi giờ nhưng mô hình chỉ huấn luyện lại sau `every_hours` giờ (0 = mọi lần)."""
+    if every_hours <= 0 or not last_model_run_at:
+        return True
+    last = datetime.fromisoformat(last_model_run_at)
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    return (now - last).total_seconds() >= every_hours * 3600
+
+
+def last_model_run_at(url: str) -> str | None:
+    """run_at của lần chạy gần nhất có kết quả mô hình (MongoDB analytics_runs)."""
+    from pymongo import MongoClient
+
+    db = MongoClient(url, tz_aware=True).get_default_database(MONGO_DB)
+    doc = db["analytics_runs"].find_one(
+        {"model": {"$ne": None}}, sort=[("run_at", -1)], projection={"run_at": 1}
+    )
+    return doc["run_at"] if doc else None
+
+
 # ------------------------------------------------------------------ ghi kết quả
 def _clean(v):
     if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
@@ -397,6 +426,7 @@ def write_mongo(
 
     db = MongoClient(url, tz_aware=True).get_default_database(MONGO_DB)
     for name, df in outputs.items():
+        t0 = time.monotonic()
         docs = [{k: _clean(v) for k, v in r.asDict().items()} for r in df.collect()]
         coll = db[f"analytics_{name}"]
         coll.delete_many(
@@ -404,7 +434,12 @@ def write_mongo(
         )  # ghi đè toàn bộ mỗi lần chạy (kết quả nhỏ, tính lại từ silver)
         if docs:
             coll.insert_many([{**d, "run_at": now} for d in docs])
-        log.info("MongoDB analytics_%s: %s document", name, len(docs))
+        log.info(
+            "MongoDB analytics_%s: %s document, %.1f s",
+            name,
+            len(docs),
+            time.monotonic() - t0,
+        )
     db["analytics_runs"].insert_one(
         json.loads(json.dumps({"run_at": now.isoformat(), **summary}, default=str))
     )
@@ -437,6 +472,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--no-upload", action="store_true")
     p.add_argument("--no-model", action="store_true")
     p.add_argument(
+        "--model-every-hours",
+        type=float,
+        default=MODEL_EVERY_HOURS,
+        help="Chỉ huấn luyện lại mô hình lương khi lần gần nhất đã quá số giờ này (0 = mọi lần)",
+    )
+    p.add_argument(
         "--bronze-days",
         type=int,
         default=14,
@@ -458,13 +499,24 @@ def main(argv: list[str] | None = None) -> None:
     since = datetime.fromtimestamp(
         now.timestamp() - args.bronze_days * 86400, timezone.utc
     )
+    run_model = not args.no_model
+    if run_model and not args.no_mongo:
+        last = last_model_run_at(os.environ["JOBLENS_MONGO_URL"])
+        run_model = model_due(last, now, args.model_every_hours)
+        if not run_model:
+            log.info(
+                "bỏ qua huấn luyện mô hình: lần gần nhất %s (< %s giờ)",
+                last,
+                args.model_every_hours,
+            )
+    timer = StepTimer()
     outputs, summary, plans, cached = analyze(
         spark.table(f"{cat}.silver.job_postings"),
         spark.table(f"{cat}.silver.job_postings_snapshot"),
         spark.table(f"{cat}.bronze.jobs_raw"),
         dim_locations(spark),
         since,
-        run_model=not args.no_model,
+        run_model=run_model,
     )
     log.info(
         "Tóm tắt phân tích:\n%s",
@@ -474,11 +526,14 @@ def main(argv: list[str] | None = None) -> None:
         log.info("kế hoạch thực thi – %s: %s", name, "ĐÚNG" if ok else "KHÁC THIẾT KẾ")
     log.info("Plan broadcast join:\n%s", plans["broadcast_join"])
     if not args.no_upload:
-        log.info("đã lưu kế hoạch thực thi: %s", upload_plans(plans, now))
+        with timer.step("upload_plans"):
+            log.info("đã lưu kế hoạch thực thi: %s", upload_plans(plans, now))
     if not args.no_mongo:
-        write_mongo(os.environ["JOBLENS_MONGO_URL"], outputs, summary, now)
+        with timer.step("write_mongo"):
+            write_mongo(os.environ["JOBLENS_MONGO_URL"], outputs, summary, now)
     for df in cached:
         df.unpersist()
+    log.info("xong phân tích, dừng SparkSession")
 
 
 if __name__ == "__main__":
