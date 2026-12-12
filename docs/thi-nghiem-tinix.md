@@ -81,8 +81,13 @@ nhất trong `analytics_runs`); đo thêm `upload_plans`, `write_mongo` và từ
 Lượt manual 12/12 17:08 (code 3d9d4db + adecf9d, image `<cần đo: tag in ra bởi install.sh>`, 8/8 xanh, **19 m 17 s**): mô hình bỏ qua (lần gần nhất 09:14 UTC),
 `spark_analytics` **11 m 25 s**: `cache_jobs` 24,9 s · `upload_plans` 6,2 s · `write_mongo` 528,6 s, trong đó
 `salary_by_province` 526,5 s (34 document), `level_region_pivot` 0,4 s, `ingest_hourly` 1,6 s. Nguyên nhân: một `agg`
-gộp `countDistinct` với `percentile_approx` (bài học 2.6) – tách thành ba phép tổng hợp, cục bộ 75,9 s → 8,8 s; trên
-cụm `<cần đo>`.
+gộp `countDistinct` với `percentile_approx` (bài học 2.6) – tách thành ba phép tổng hợp, cục bộ 75,9 s → 8,8 s.
+
+Lượt manual 12/12 18:03 (code 7937c26, đã tách phép tổng hợp): `spark_analytics` vẫn ~12 phút – `salary_by_province`
+**565,2 s** (một stage 2 task × ~280 s); các bước khác: `cache_jobs` 23,9 s · `cache_job_locations` 9,2 s · `pivot`
+17,1 s · `skew` 2,1 s · `activity_join` 24,1 s · `statistics` 9,9 s · `upload_plans` 6,6 s. Giả thuyết Expand sai
+một phần: tái hiện đúng cấu hình cụm (31 partition, 1 lõi) thấy nguyên nhân là ba window chồng lên kế hoạch lười –
+292,8 s; tính trước 34 dòng rồi áp window: 11,3 s (bài học 2.6). Trên cụm `<cần đo>`.
 
 ## 4. Rủi ro đã biết
 

@@ -139,6 +139,10 @@ def salary_by_province(loc: DataFrame) -> DataFrame:
         trimmed_mean("salary_mid_vnd").alias("trimmed_mean_salary_vnd")
     )
     agg = postings.join(salary, keys).join(custom, keys)
+    # Tính xong 34 dòng rồi mới áp window. Đo 12/12/2026: để nguyên kế hoạch lười, ba window (một cái không phân
+    # vùng) chồng lên ba phép tổng hợp khiến một stage chạy 2 task × ~280 s trên cụm (cục bộ 1 lõi: 292,8 s); tính
+    # trước 34 dòng: 12,5 s. Mỗi window riêng lẻ hay ba phép tổng hợp không có window đều < 12 s (bài học 2.6).
+    agg = agg.sparkSession.createDataFrame(agg.collect(), agg.schema)
     by_region = Window.partitionBy("region").orderBy(F.desc("median_salary_vnd"))
     by_volume = Window.orderBy(F.desc("postings")).rowsBetween(
         Window.unboundedPreceding, Window.currentRow
@@ -335,7 +339,10 @@ def analyze(silver, snapshot, bronze, dim, since: datetime, run_model: bool = Tr
         n_jobs = jobs.count()
     with timer.step("cache_job_locations"):
         n_loc = loc.count()
-    province = salary_by_province(loc)
+    with timer.step(
+        "salary_by_province"
+    ):  # có action: tính 34 dòng trước khi áp window
+        province = salary_by_province(loc)
     pivot, long = level_region_pivot(loc)
     activity = activity_join(jobs, snapshot)
     hourly = ingest_hourly(bronze, since)

@@ -107,13 +107,19 @@ nguyên văn giữa các báo cáo).
   (b) đo thời gian từng bước: `salary_model` 403 s → chỉ huấn luyện lại mỗi 24 giờ, task còn 11 m 25 s; (c) đo tiếp
   phần ghi: `write_mongo` 528,6 s, trong đó collection `salary_by_province` (34 dòng!) 526,5 s – Spark lười nên
   phép tổng hợp chạy lúc `collect()` để ghi, không phải lúc "tính".
-- **Nguyên nhân:** một `agg` gộp `countDistinct(job_uid)` với `percentile_approx`. Spark viết lại phép đếm phân biệt
-  thành Expand + hai tầng tổng hợp; hàm percentile chạy trên dữ liệu đã nhân bản. Tái hiện cục bộ 650 nghìn dòng:
-  gộp 81 s, riêng `countDistinct` 3,6 s, riêng percentile 1,6 s, pandas UDF 2,9 s.
-- **Giải pháp:** ba phép tổng hợp riêng (đếm phân biệt / lương / UDF) rồi join theo tỉnh (34 dòng mỗi bên): cục bộ
-  75,9 s → 8,8 s. Trên cụm: `<cần đo>`.
-- **Điều rút ra:** đo từng bước trước khi tối ưu (lần đoán đầu sai); với Spark lười phải đo tại action; đếm phân biệt
-  cùng hàm tổng hợp khác là bẫy chung của cả Spark (Expand) và Trino (MarkDistinct, bài học 6.3).
+  (d) giả thuyết thứ hai: một `agg` gộp `countDistinct(job_uid)` với `percentile_approx` (Spark viết lại thành
+  Expand). Tách thành ba phép tổng hợp – tái hiện cục bộ 650 nghìn dòng trên 2 partition: 75,9 s → 8,8 s – nhưng trên
+  cụm **vẫn 565,2 s**: log cho thấy một stage 2 task × ~280 s. Bản tái hiện đầu không giống cụm (2 partition, 2 lõi).
+- **Nguyên nhân:** tái hiện lại đúng cấu hình cụm (31 partition như bảng silver, 1 lõi executor, cache) rồi bỏ dần
+  từng phần: mỗi phép tổng hợp riêng 2–4 s, join cả ba 11,2 s, mỗi window riêng 7–12 s, nhưng **ba window chồng
+  lên kế hoạch lười của ba phép tổng hợp** (một window không phân vùng) mất 292,8 s. Tính trước 34 dòng rồi mới áp
+  window: 12,5 s.
+- **Giải pháp:** `salary_by_province` collect 34 dòng tổng hợp về driver, tạo lại DataFrame rồi mới áp window
+  (dense_rank theo vùng, tỉ trọng, cộng dồn) – cục bộ 292,8 s → 11,3 s; trên cụm: `<cần đo>`. Giữ cả việc tách phép
+  tổng hợp và đo từng bước.
+- **Điều rút ra:** đo từng bước trước khi tối ưu – hai lần đoán đầu (MLlib, Expand) đều chỉ đúng một phần; bản tái
+  hiện phải giống môi trường thật (số partition, số lõi, cache) mới tin được; với kết quả nhỏ (vài chục dòng) nên
+  tính xong rồi mới chồng phép tính phức tạp, đừng để optimizer gộp cả chuỗi lười.
 
 ### 2.4. OOMKilled vì bộ nhớ ngoài heap, không phải heap (2026-12-08, `83f079f`, `055b4a8`)
 

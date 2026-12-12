@@ -92,6 +92,7 @@ def test_analyze_end_to_end(spark, data):
         assert set(summary["step_seconds"]) == {
             "cache_jobs",
             "cache_job_locations",
+            "salary_by_province",
             "pivot",
             "skew",
             "activity_join",
