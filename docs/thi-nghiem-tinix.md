@@ -76,8 +76,13 @@ Lượt scheduled 12/12 16:04 (image `0.1.0-384b936`, 8/8 xanh, 30 m 47 s; `spar
 **403,2 s**, sáu bước còn lại mỗi bước < 10 s. Bước mô hình kết thúc 16:23:30, tức ~9 phút sau khi task bắt đầu
 (16:14:30) và ~10,5 phút trước khi task kết thúc (16:33:59) – phần sau `analyze` (lưu kế hoạch thực thi, ghi MongoDB,
 dừng Spark) chưa được đo: `<cần đo>`. Sửa: mô hình chỉ huấn luyện lại sau 24 giờ (`--model-every-hours`, đọc lần gần
-nhất trong `analytics_runs`); đo thêm `upload_plans`, `write_mongo` và từng collection MongoDB. Thời gian sau sửa
-`<cần đo>`.
+nhất trong `analytics_runs`); đo thêm `upload_plans`, `write_mongo` và từng collection MongoDB.
+
+Lượt manual 12/12 17:08 (code 3d9d4db + adecf9d, image `<cần đo: tag in ra bởi install.sh>`, 8/8 xanh, **19 m 17 s**): mô hình bỏ qua (lần gần nhất 09:14 UTC),
+`spark_analytics` **11 m 25 s**: `cache_jobs` 24,9 s · `upload_plans` 6,2 s · `write_mongo` 528,6 s, trong đó
+`salary_by_province` 526,5 s (34 document), `level_region_pivot` 0,4 s, `ingest_hourly` 1,6 s. Nguyên nhân: một `agg`
+gộp `countDistinct` với `percentile_approx` (bài học 2.6) – tách thành ba phép tổng hợp, cục bộ 75,9 s → 8,8 s; trên
+cụm `<cần đo>`.
 
 ## 4. Rủi ro đã biết
 

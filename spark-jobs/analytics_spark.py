@@ -126,8 +126,11 @@ def explode_locations(jobs: DataFrame, dim: DataFrame) -> DataFrame:
 def salary_by_province(loc: DataFrame) -> DataFrame:
     """Tổng hợp theo tỉnh + window functions: hạng lương trong vùng, tỉ trọng tin cộng dồn toàn quốc."""
     keys = ["location_code", "name", "region"]
-    builtin = loc.groupBy(*keys).agg(
-        F.countDistinct("job_uid").alias("postings"),
+    # Ba lần tổng hợp riêng rồi join (34 dòng mỗi bên). Không gộp countDistinct với percentile_approx trong một agg:
+    # Spark viết lại phép đếm phân biệt thành Expand + hai tầng tổng hợp, percentile_approx chạy trên dữ liệu đã nhân
+    # bản. Đo 12/12/2026: 526,5 s trên cụm; cục bộ 650 nghìn dòng: gộp 81 s, tách 3,6 s + 1,6 s (bài học 2.6).
+    postings = loc.groupBy(*keys).agg(F.countDistinct("job_uid").alias("postings"))
+    salary = loc.groupBy(*keys).agg(
         F.count("salary_mid_vnd").alias("salary_postings"),
         F.percentile_approx("salary_mid_vnd", 0.5).alias("median_salary_vnd"),
     )
@@ -135,7 +138,7 @@ def salary_by_province(loc: DataFrame) -> DataFrame:
     custom = loc.groupBy(*keys).agg(
         trimmed_mean("salary_mid_vnd").alias("trimmed_mean_salary_vnd")
     )
-    agg = builtin.join(custom, keys)
+    agg = postings.join(salary, keys).join(custom, keys)
     by_region = Window.partitionBy("region").orderBy(F.desc("median_salary_vnd"))
     by_volume = Window.orderBy(F.desc("postings")).rowsBetween(
         Window.unboundedPreceding, Window.currentRow

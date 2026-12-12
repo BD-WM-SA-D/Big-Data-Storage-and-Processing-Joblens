@@ -100,6 +100,21 @@ nguyên văn giữa các báo cáo).
   bỏ cột của DataFrame đã cache); thêm bộ nhớ ngoài heap cho grouped pandas UDF. Kiểm thử khóa danh sách cột.
 - **Điều rút ra:** chiếu cột (projection) trước khi cache; cache là "chụp" nguyên kế hoạch tại điểm đó.
 
+### 2.6. Tìm bước chậm của `spark_analytics`: đo trước, sửa sau (2026-12-12)
+
+- **Vấn đề:** `spark_analytics` mất 17–20 phút mỗi giờ với ~600 nghìn tin, phần lớn thời gian của DAG.
+- **Đã thử:** (a) đoán MLlib là nguyên nhân, lấy mẫu 100 nghìn tin cho mô hình – chỉ bớt 13 % (20 m 28 s → 17 m 50 s);
+  (b) đo thời gian từng bước: `salary_model` 403 s → chỉ huấn luyện lại mỗi 24 giờ, task còn 11 m 25 s; (c) đo tiếp
+  phần ghi: `write_mongo` 528,6 s, trong đó collection `salary_by_province` (34 dòng!) 526,5 s – Spark lười nên
+  phép tổng hợp chạy lúc `collect()` để ghi, không phải lúc "tính".
+- **Nguyên nhân:** một `agg` gộp `countDistinct(job_uid)` với `percentile_approx`. Spark viết lại phép đếm phân biệt
+  thành Expand + hai tầng tổng hợp; hàm percentile chạy trên dữ liệu đã nhân bản. Tái hiện cục bộ 650 nghìn dòng:
+  gộp 81 s, riêng `countDistinct` 3,6 s, riêng percentile 1,6 s, pandas UDF 2,9 s.
+- **Giải pháp:** ba phép tổng hợp riêng (đếm phân biệt / lương / UDF) rồi join theo tỉnh (34 dòng mỗi bên): cục bộ
+  75,9 s → 8,8 s. Trên cụm: `<cần đo>`.
+- **Điều rút ra:** đo từng bước trước khi tối ưu (lần đoán đầu sai); với Spark lười phải đo tại action; đếm phân biệt
+  cùng hàm tổng hợp khác là bẫy chung của cả Spark (Expand) và Trino (MarkDistinct, bài học 6.3).
+
 ### 2.4. OOMKilled vì bộ nhớ ngoài heap, không phải heap (2026-12-08, `83f079f`, `055b4a8`)
 
 - **Vấn đề:** nạp Tinix năm 2025 (160.382 tin) và chạy `silver_job_postings` trên ~600 nghìn tin: pod executor bị
