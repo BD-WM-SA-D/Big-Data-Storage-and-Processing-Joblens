@@ -124,3 +124,47 @@ serverFiles:
               description: >-
                 Dưới 10 % RAM trống: job Spark tiếp theo dễ bị OOMKilled. Tắt Airflow khi chạy job nặng bằng tay
                 (bash scripts/demo-mode.sh streaming).
+      - name: joblens-streaming
+        # Số đo lấy từ Kafka Exporter (offset cuối topic, deploy/kafka/kafka-cluster.yaml) và từ chính driver Spark
+        # (/metrics/prometheus, bronze_jobs.build_session). Spark không commit offset về Kafka nên không có "lag theo
+        # consumer group"; thay vào đó so tốc độ tin vào topic với tốc độ Spark xử lý.
+        rules:
+          - alert: KafkaDataNotConsumed
+            # tin vẫn vào topic tin tuyển dụng nhưng không có job bronze_jobs nào chạy (pod chết, hoặc quên bật lại
+            # sau demo-mode.sh airflow) → bronze không còn tươi
+            expr: |
+              sum(rate(kafka_topic_partition_current_offset{topic=~"jobs\\.raw\\..*"}[10m])) > 0
+              unless on () count(metrics_joblens_driver_spark_streaming_bronze_jobs_latency_Value) > 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Topic jobs.raw.* nhận {{ $value | printf \"%.1f\" }} tin/s nhưng không có job bronze_jobs"
+              description: >-
+                Bật lại luồng: bash scripts/demo-mode.sh streaming rồi bash deploy/spark/submit.sh bronze_jobs.
+                Tin không mất (Kafka giữ 7 ngày), job đọc tiếp từ checkpoint.
+          - alert: StreamFallingBehind
+            # tốc độ vào lớn hơn rõ tốc độ xử lý trong 10 phút: hàng đợi trong Kafka đang dài ra
+            expr: |
+              metrics_joblens_driver_spark_streaming_bronze_jobs_inputRate_total_Value > 10
+              and
+              metrics_joblens_driver_spark_streaming_bronze_jobs_inputRate_total_Value
+                > 1.5 * metrics_joblens_driver_spark_streaming_bronze_jobs_processingRate_total_Value
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "bronze_jobs vào {{ $value | printf \"%.0f\" }} dòng/s, xử lý không kịp"
+              description: >-
+                Xem thời gian mỗi micro-batch (ô "Độ trễ micro-batch" trên dashboard JobLens – Streaming); tăng
+                EXECUTORS hoặc trigger dài hơn để mỗi batch gom nhiều dòng hơn.
+          - alert: StreamBatchSlow
+            # mỗi micro-batch lâu hơn chu kỳ trigger mặc định (1 phút) → batch sau phải chờ, độ trễ tăng dần
+            expr: |
+              max by (pod) ({__name__=~"metrics_joblens_driver_spark_streaming_.*_latency_Value"}) > 60000
+            for: 10m
+            labels:
+              severity: info
+            annotations:
+              summary: "{{ $labels.pod }}: micro-batch mất {{ $value | printf \"%.0f\" }} ms"
+              description: Batch dài hơn trigger 1 phút trong 10 phút liền – thường do thiếu RAM (spill) hoặc ghi Iceberg chậm.

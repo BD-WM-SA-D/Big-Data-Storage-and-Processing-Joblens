@@ -1,0 +1,258 @@
+{
+  "uid": "joblens-streaming",
+  "title": "JobLens – Streaming",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "tags": [
+    "joblens"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**JobLens – Streaming.** Tin vào Kafka (Kafka Exporter) và tốc độ, độ trễ của các query Spark Structured Streaming (driver mở `/metrics/prometheus`). Spark không commit offset về Kafka nên không có lag theo consumer group: so *tin vào topic* với *dòng Spark xử lý*. Cảnh báo: Prometheus `/alerts`, nhóm `joblens-streaming`."
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Tin vào Kafka mỗi giây theo topic",
+      "description": "Từ offset cuối của từng partition (Kafka Exporter).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (topic) (rate(kafka_topic_partition_current_offset{topic!~\"__.*\"}[2m])) > 0",
+          "legendFormat": "{{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Spark: dòng vào và dòng xử lý mỗi giây",
+      "description": "Theo micro-batch gần nhất. Vào > xử lý kéo dài → hàng đợi dài ra (cảnh báo StreamFallingBehind).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 2,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_inputRate_total_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_inputRate_total_Value\")",
+          "legendFormat": "{{query}} vào"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_processingRate_total_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_processingRate_total_Value\")",
+          "legendFormat": "{{query}} xử lý"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Độ trễ micro-batch",
+      "description": "Thời gian xử lý micro-batch gần nhất. Lớn hơn trigger (1 phút) trong 10 phút → StreamBatchSlow.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_latency_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_latency_Value\")",
+          "legendFormat": "{{query}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Số dòng trong state (cửa sổ, watermark)",
+      "description": "province_windows giữ các cửa sổ chưa đóng; bronze_jobs không có state.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_states_rowsTotal_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_states_rowsTotal_Value\")",
+          "legendFormat": "{{query}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Cảnh báo đang bật",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "ALERTS{alertstate=\"firing\"}",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  }
+}

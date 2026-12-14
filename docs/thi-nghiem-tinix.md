@@ -17,6 +17,9 @@ lưu trữ/xử lý được bao nhiêu. Mọi số để `<cần đo>` tới kh
 | G6 | **Bố cục Iceberg ở cỡ lớn:** đọc gold theo năm khi silver có/không sắp xếp, có/không `bucket(16, job_uid)` | `bench-layout.sh` trên bảng Tinix | số file đọc giảm, thời gian truy vấn ghi lại |
 | G8 | **Chịu lỗi streaming:** giết driver `bronze_jobs` giữa lúc replay (kill), và tự sập đúng sau commit Iceberg trước checkpoint (crash) | `scripts/test-exactly-once.sh … kill` / `… crash` | bronze ghi thêm = số message replay, 0 dòng trùng; kịch bản crash có ≥ 1 batch "bỏ qua" |
 | G9 | **Phục hồi bảng bằng snapshot:** xóa nhầm nửa bảng gold rồi rollback | `scripts/demo-time-travel.sh` | số dòng sau rollback = trước lỗi |
+| G10 | **Bucketing có tác dụng không:** silver phân vùng `bucket(16, job_uid)`, nhưng join theo `job_uid` có bỏ được shuffle không (storage-partitioned join của Iceberg) | `spark-jobs/bench_bucketing.py` – hai bảng `lab.spj_*` cùng `bucket(16, job_uid)`, so tắt/bật SPJ | kế hoạch SPJ có 0 Exchange theo `job_uid` (tắt: 2), cùng kết quả; thời gian và MB shuffle ghi lại |
+| G11 | **Vì sao cần MongoDB:** đọc kết quả tính sẵn (MongoDB) so với tính lại từ Iceberg qua Trino cho cùng ô dashboard | `scripts/bench-serving.sh` (p50/p95 của 20 lần đo, sau 3 lần làm nóng) | ghi lại tỉ lệ; MongoDB trực tiếp nhanh hơn tính lại từ silver |
+| G12 | **Giám sát luồng:** Prometheus thấy tin vào Kafka và tốc độ xử lý của Spark; cảnh báo bật khi tin vào mà không có job đọc | Kafka Exporter + `/metrics/prometheus` của driver; dashboard *JobLens – Streaming* | có số đo của `bronze_jobs` trên dashboard; `KafkaDataNotConsumed` FIRING khi replay mà không bật `bronze_jobs`, về INACTIVE khi bật |
 | G7 | **Gold theo năm khớp WM:** top kỹ năng theo ngành và năm, xu hướng 2022 → 2025 | `gold.mart_skill_demand_yearly` vs `docs/danh-gia-wm.md` của WM | cùng chiều với WM ở các kỹ năng WM gọi là "tăng/giảm" (khác biệt do ngành công ty ≠ ngành phân loại – ghi rõ) |
 
 ## 2. Cách chạy
@@ -95,6 +98,19 @@ UTC): `cache_jobs` 35,0 s · `cache_job_locations` 7,2 s · `salary_by_province`
 Log có hai lỗi `KubernetesClientException` (timeout 10 s khi driver hỏi API server danh sách pod executor) – không
 làm hỏng job; lần thứ hai xảy ra lúc dừng SparkSession. Tổng kết `spark_analytics`: 20 m 28 s → 17 m 50 s (mẫu mô
 hình) → 11 m 25 s (mô hình mỗi 24 giờ) → 4 m 26 s (window trên 34 dòng đã tính).
+
+### Cách chạy G10–G12 (thêm 14/12/2026)
+
+| # | Terminal | Lệnh | Thành công khi |
+|---|---|---|---|
+| 1 | T1 | `bash scripts/demo-mode.sh streaming` | Airflow tạm dừng (job nặng không chạy song song) |
+| 2 | T1 | `EXECUTORS=0 DRIVER_MEMORY=2g bash deploy/spark/submit.sh bench_bucketing --repeat 3` | log `Kết quả` có hai dòng `shuffle`, `spj`; `Hai cấu hình cho cùng kết quả: True` (G10) |
+| 3 | T1 | `bash scripts/bench-serving.sh` | bảng 6 dòng (2 câu hỏi × 3 đường đọc) (G11) |
+| 4 | T1 | `bash deploy/kafka/install.sh && bash deploy/monitoring/install.sh` | pod `joblens-kafka-exporter-…` Running; promtool `SUCCESS: 9 rules found` |
+| 5 | T1 | `bash deploy/data/replay-tinix.sh 3000 5` (gửi ~10 phút, **không** bật `bronze_jobs`); xem `/alerts` | `KafkaDataNotConsumed` PENDING rồi FIRING sau ~10 phút (G12). 3.000 tin này vào bronze ở bước 6 (bronze giữ mọi message, silver khử trùng theo id) |
+| 6 | T1 | `bash deploy/spark/submit.sh bronze_jobs` | dashboard *JobLens – Streaming* có đường `bronze_jobs`; cảnh báo về INACTIVE |
+
+Kết quả G10–G12: `<cần đo>`.
 
 ## 4. Rủi ro đã biết
 

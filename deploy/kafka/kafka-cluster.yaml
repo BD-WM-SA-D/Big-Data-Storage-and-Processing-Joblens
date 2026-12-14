@@ -66,6 +66,25 @@ spec:
       min.insync.replicas: 1
       # Topic chỉ được tạo qua KafkaTopic (AGENTS.md, quy tắc riêng của repo)
       auto.create.topics.enable: false
+  # Kafka Exporter (có sẵn trong Strimzi): offset cuối mỗi partition của topic → Prometheus thấy tin vào bao nhiêu
+  # mỗi giây. Spark Structured Streaming KHÔNG commit offset về Kafka (giữ trong checkpoint), nên số lag theo
+  # consumer group của exporter không dùng được cho Spark – tốc độ xử lý lấy từ số đo của chính Spark.
+  kafkaExporter:
+    topicRegex: "[^_].*"  # mọi topic của dự án, bỏ topic nội bộ (__consumer_offsets, __strimzi…)
+    groupRegex: ".*"
+    resources:
+      requests:
+        memory: 48Mi
+        cpu: 20m
+      limits:
+        memory: 128Mi
+    template:
+      pod:
+        metadata:
+          annotations:
+            prometheus.io/scrape: "true"
+            prometheus.io/port: "9404"
+            prometheus.io/path: /metrics
   # Chỉ cần topic operator (topic khai báo bằng KafkaTopic); không dùng KafkaUser nên bỏ user operator
   entityOperator:
     topicOperator:

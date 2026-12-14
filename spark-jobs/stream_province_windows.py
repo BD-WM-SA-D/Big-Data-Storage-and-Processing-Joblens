@@ -226,7 +226,8 @@ def main(argv: list[str] | None = None) -> None:
         f"province_windows_{args.output_mode}",
     )
     writer = (
-        counts.writeStream.outputMode(args.output_mode)
+        counts.writeStream.queryName("province_windows")
+        .outputMode(args.output_mode)
         .foreachBatch(mongo_writer(os.environ["JOBLENS_MONGO_URL"]))
         .option("checkpointLocation", ckpt)
     )

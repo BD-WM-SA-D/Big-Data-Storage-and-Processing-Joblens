@@ -131,6 +131,15 @@ bật thật (11/12/2026 23:39): ngay sau khi cài, `ComputePodFailed` **FIRING 
 `kubectl delete pod -n compute --field-selector=status.phase=Failed` → trang `/alerts` về INACTIVE cả 6 cảnh báo, giữ
 nguyên sau một lần chạy DAG 8/8 xanh (12/12 00:12). Chưa thử ép `PodOOMKilled` bật: `<cần đo>`.
 
+**Giám sát luồng (14/12/2026).** Ba cảnh báo nhóm `joblens-streaming` và dashboard *JobLens – Streaming*:
+- Kafka Exporter (bật trong `deploy/kafka/kafka-cluster.yaml`) cho offset cuối mỗi partition → số tin vào mỗi giây.
+- Driver Spark mở `/metrics/prometheus` (cổng 4040, `bronze_jobs.build_session`) và được scrape nhờ annotation
+  `prometheus.io/*` (`deploy/spark/submit.sh`); query có tên cố định (`bronze_jobs`, `province_windows`) nên tên số
+  đo cố định, ví dụ `metrics_joblens_driver_spark_streaming_bronze_jobs_inputRate_total_Value`.
+- Spark **không** commit offset về Kafka, nên không có "lag theo consumer group": cảnh báo so tốc độ tin vào topic với
+  tốc độ Spark xử lý (`StreamFallingBehind`), báo khi có tin vào mà không job nào đọc (`KafkaDataNotConsumed`) và khi
+  micro-batch lâu hơn trigger (`StreamBatchSlow`). Cài lại: `bash deploy/kafka/install.sh && bash deploy/monitoring/install.sh`.
+
 ## 4. Còn lại (cập nhật 11/12/2026)
 
 1. ~~Phase G~~ – xong (`thi-nghiem-tinix.md` G8, G9). ~~compat.md~~ – xong. ~~AGENTS mẫu ở `joblens`~~ – xong (PR #8).

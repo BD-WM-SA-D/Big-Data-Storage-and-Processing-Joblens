@@ -67,6 +67,10 @@ spec:
       labels:
         spark-role: driver
         joblens-spark-app-prefix: ${PREFIX}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "4040"
+        prometheus.io/path: /metrics/prometheus
     spec:
       restartPolicy: Never
       serviceAccountName: spark
@@ -152,6 +156,9 @@ echo "==> spark-submit ${APP}"
   --conf spark.executor.memoryOverhead="${EXECUTOR_OVERHEAD:-512m}" \
   --conf spark.kubernetes.driver.request.cores=250m --conf spark.kubernetes.executor.request.cores=250m \
   --conf spark.kubernetes.submission.waitAppCompletion=true \
+  --conf spark.kubernetes.driver.annotation.prometheus.io/scrape=true \
+  --conf spark.kubernetes.driver.annotation.prometheus.io/port=4040 \
+  --conf spark.kubernetes.driver.annotation.prometheus.io/path=/metrics/prometheus \
   "${envconf[@]}" \
   --py-files "$PY_FILES" \
   "local:///opt/joblens/${JOB}.py" "$@"

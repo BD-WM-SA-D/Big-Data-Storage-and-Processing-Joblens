@@ -58,3 +58,57 @@ def test_light_footprint_and_pinned_chart():
     assert "promtool check rules" in install
     grafana = (MON / "grafana.yaml").read_text(encoding="utf-8")
     assert "prometheus-server.monitoring.svc.cluster.local" in grafana
+
+
+def test_streaming_metrics_wired_end_to_end():
+    """Cảnh báo streaming chỉ có nghĩa khi cả ba đầu cùng khớp: Kafka Exporter bật, driver Spark mở số đo và được
+    Prometheus scrape, tên query cố định (tên số đo chứa tên query)."""
+    names = {r["alert"] for r in rules()}
+    assert {"KafkaDataNotConsumed", "StreamFallingBehind", "StreamBatchSlow"} <= names
+    exprs = " ".join(r["expr"] for r in rules())
+    assert "kafka_topic_partition_current_offset" in exprs
+    assert "metrics_joblens_driver_spark_streaming_bronze_jobs_" in exprs
+
+    kafka = list(
+        yaml.safe_load_all(
+            (ROOT / "deploy/kafka/kafka-cluster.yaml").read_text(encoding="utf-8")
+        )
+    )
+    exporter = next(d for d in kafka if d["kind"] == "Kafka")["spec"]["kafkaExporter"]
+    ann = exporter["template"]["pod"]["metadata"]["annotations"]
+    assert ann["prometheus.io/scrape"] == "true" and ann["prometheus.io/port"] == "9404"
+
+    session = (ROOT / "spark-jobs/bronze_jobs.py").read_text(encoding="utf-8")
+    assert '"spark.metrics.namespace", "joblens"' in session
+    assert (
+        "PrometheusServlet" in session
+        and "spark.sql.streaming.metricsEnabled" in session
+    )
+    assert 'queryName("bronze_jobs")' in session
+    assert 'queryName("province_windows")' in (
+        ROOT / "spark-jobs/stream_province_windows.py"
+    ).read_text(encoding="utf-8")
+
+    submit = (ROOT / "deploy/spark/submit.sh").read_text(encoding="utf-8")
+    assert (
+        "spark.kubernetes.driver.annotation.prometheus.io/scrape=true" in submit
+    )  # cluster mode
+    assert 'prometheus.io/scrape: "true"' in submit  # local mode (Job)
+    assert submit.count("/metrics/prometheus") == 2
+
+
+def test_streaming_dashboard_uses_prometheus():
+    import json
+
+    d = json.loads(
+        (MON / "dashboards" / "joblens-streaming.json").read_text(encoding="utf-8")
+    )
+    assert d["uid"] == "joblens-streaming"
+    queries = [t["expr"] for p in d["panels"] for t in p.get("targets", [])]
+    assert any("kafka_topic_partition_current_offset" in q for q in queries)
+    assert any("inputRate_total" in q for q in queries) and any(
+        "_latency_" in q for q in queries
+    )
+    for p in d["panels"]:
+        if p["type"] != "text":
+            assert p["datasource"]["uid"] == "prometheus"

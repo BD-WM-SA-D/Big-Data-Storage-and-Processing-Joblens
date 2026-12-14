@@ -177,6 +177,20 @@ def build_session(app_name: str = "bronze-jobs") -> SparkSession:
             "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions",
         )
         .config("spark.sql.session.timeZone", "UTC")
+        # Số đo cho Prometheus (deploy/monitoring): driver mở /metrics/prometheus trên cổng UI 4040; với job
+        # streaming có thêm tốc độ vào/xử lý, độ trễ batch, số dòng state theo tên query, ví dụ
+        # metrics_joblens_driver_spark_streaming_bronze_jobs_inputRate_total_Value. Pod driver được gắn annotation
+        # prometheus.io/scrape trong deploy/spark/submit.sh.
+        .config("spark.ui.prometheus.enabled", "true")
+        .config("spark.sql.streaming.metricsEnabled", "true")
+        .config("spark.metrics.namespace", "joblens")
+        .config(
+            "spark.metrics.conf.*.sink.prometheusServlet.class",
+            "org.apache.spark.metrics.sink.PrometheusServlet",
+        )
+        .config(
+            "spark.metrics.conf.*.sink.prometheusServlet.path", "/metrics/prometheus"
+        )
         .config(f"spark.sql.catalog.{CATALOG}", "org.apache.iceberg.spark.SparkCatalog")
         .config(f"spark.sql.catalog.{CATALOG}.type", "rest")
         .config(f"spark.sql.catalog.{CATALOG}.uri", env["JOBLENS_CATALOG_URI"])
@@ -308,11 +322,16 @@ def main(argv: list[str] | None = None) -> None:
         )
         batch.unpersist()
 
-    writer = rows.writeStream.foreachBatch(write_batch).option(
-        "checkpointLocation",
-        os.path.join(
-            os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"), "bronze_jobs"
-        ),
+    # tên query cố định → tên số đo Prometheus cố định (không theo id ngẫu nhiên của query)
+    writer = (
+        rows.writeStream.queryName("bronze_jobs")
+        .foreachBatch(write_batch)
+        .option(
+            "checkpointLocation",
+            os.path.join(
+                os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"), "bronze_jobs"
+            ),
+        )
     )
     writer = (
         writer.trigger(availableNow=True)
