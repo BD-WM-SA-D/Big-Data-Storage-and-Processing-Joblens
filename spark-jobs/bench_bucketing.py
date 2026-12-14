@@ -63,7 +63,9 @@ CONFIGS = {
 }
 
 
-def create_tables(spark: SparkSession, cat: str, buckets: int = BUCKETS) -> tuple[str, str]:
+def create_tables(
+    spark: SparkSession, cat: str, buckets: int = BUCKETS
+) -> tuple[str, str]:
     """Chép silver sang hai bảng lab cùng phân vùng bucket(N, job_uid). Ghi đè nếu đã có."""
     spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {cat}.lab")
     jobs, snap = f"{cat}.lab.spj_jobs", f"{cat}.lab.spj_snapshot"
@@ -84,7 +86,10 @@ def query(jobs: DataFrame, snap: DataFrame) -> DataFrame:
     return (
         jobs.join(days, "job_uid")
         .groupBy("level_code")
-        .agg(F.count("*").alias("jobs"), F.round(F.avg("days_seen"), 4).alias("avg_days_seen"))
+        .agg(
+            F.count("*").alias("jobs"),
+            F.round(F.avg("days_seen"), 4).alias("avg_days_seen"),
+        )
     )
 
 
@@ -108,13 +113,17 @@ def _stages(spark: SparkSession) -> list[dict] | None:
         return None
     app = spark.sparkContext.applicationId
     try:
-        with urllib.request.urlopen(f"{url}/api/v1/applications/{app}/stages?status=complete", timeout=10) as r:
+        with urllib.request.urlopen(
+            f"{url}/api/v1/applications/{app}/stages?status=complete", timeout=10
+        ) as r:
             return json.loads(r.read())
     except OSError:
         return None
 
 
-def run_config(spark: SparkSession, name: str, jobs: str, snap: str, repeat: int) -> dict:
+def run_config(
+    spark: SparkSession, name: str, jobs: str, snap: str, repeat: int
+) -> dict:
     for k, v in CONFIGS[name].items():
         spark.conf.set(k, v)
     times, shuffle = [], []
@@ -132,7 +141,11 @@ def run_config(spark: SparkSession, name: str, jobs: str, snap: str, repeat: int
                 shuffle.append(shuffle_write_bytes(after) - shuffle_write_bytes(before))
         if i == repeat:
             plan = df._jdf.queryExecution().executedPlan().toString()
-            rows = sorted((r["level_code"], r["jobs"], r["avg_days_seen"]) for r in out)
+            # level_code có thể NULL (tin không suy ra được cấp bậc) → sắp với khóa không so None với chuỗi
+            rows = sorted(
+                ((r["level_code"], r["jobs"], r["avg_days_seen"]) for r in out),
+                key=lambda t: (t[0] is None, t[0] or ""),
+            )
     return {
         "config": name,
         "seconds_median": round(statistics.median(times), 2),
@@ -140,7 +153,9 @@ def run_config(spark: SparkSession, name: str, jobs: str, snap: str, repeat: int
         "seconds_max": round(max(times), 2),
         "job_uid_exchanges": key_exchanges(plan),
         "sort_merge_join": has_sort_merge_join(plan),
-        "shuffle_write_mb": round(statistics.median(shuffle) / 2**20, 2) if shuffle else None,
+        "shuffle_write_mb": round(statistics.median(shuffle) / 2**20, 2)
+        if shuffle
+        else None,
         "result_rows": len(rows),
         "_result": rows,
         "_plan": plan,
@@ -166,18 +181,28 @@ def _upload(body: dict, now: datetime) -> str:
     uri = f"{RESULT_PREFIX}/{now.strftime('%Y%m%dT%H%M%SZ')}.json"
     bucket, key = uri.removeprefix("s3://").split("/", 1)
     boto3.client(
-        "s3", endpoint_url=os.environ["JOBLENS_S3_ENDPOINT"], config=Config(s3={"addressing_style": "path"})
-    ).put_object(Bucket=bucket, Key=key, Body=json.dumps(body, ensure_ascii=False, indent=2).encode())
+        "s3",
+        endpoint_url=os.environ["JOBLENS_S3_ENDPOINT"],
+        config=Config(s3={"addressing_style": "path"}),
+    ).put_object(
+        Bucket=bucket,
+        Key=key,
+        Body=json.dumps(body, ensure_ascii=False, indent=2).encode(),
+    )
     return uri
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(description="Thí nghiệm bucketing / storage-partitioned join")
+    p = argparse.ArgumentParser(
+        description="Thí nghiệm bucketing / storage-partitioned join"
+    )
     p.add_argument("--repeat", type=int, default=3)
     p.add_argument("--keep", action="store_true", help="giữ hai bảng lab sau khi đo")
     p.add_argument("--no-upload", action="store_true")
     args = p.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
 
     import bronze_jobs
 
@@ -204,7 +229,9 @@ def main(argv: list[str] | None = None) -> None:
             "sizes": sizes,
             "buckets": BUCKETS,
             "same_results": same,
-            "results": [{k: v for k, v in r.items() if k != "_result"} for r in results],
+            "results": [
+                {k: v for k, v in r.items() if k != "_result"} for r in results
+            ],
         }
         log.info("đã ghi %s", _upload(body, now))
 

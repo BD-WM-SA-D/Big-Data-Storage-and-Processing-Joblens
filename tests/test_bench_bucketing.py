@@ -25,10 +25,22 @@ def spark():
 
 @pytest.fixture(scope="module")
 def views(spark):
-    jobs = [(f"j{i}", "junior" if i % 2 else "senior") for i in range(40)]
-    snap = [(f"j{i}", date(2026, 12, 1) + timedelta(days=d)) for i in range(40) for d in range(i % 5 + 1)]
-    spark.createDataFrame(jobs, "job_uid string, level_code string").createOrReplaceTempView("t_jobs")
-    spark.createDataFrame(snap, "job_uid string, snapshot_date date").createOrReplaceTempView("t_snap")
+    # j0 không có cấp bậc: dữ liệu thật có level_code NULL (lỗi sắp xếp None với chuỗi lần chạy đầu trên cụm 14/12)
+    jobs = [
+        (f"j{i}", None if i == 0 else "junior" if i % 2 else "senior")
+        for i in range(40)
+    ]
+    snap = [
+        (f"j{i}", date(2026, 12, 1) + timedelta(days=d))
+        for i in range(40)
+        for d in range(i % 5 + 1)
+    ]
+    spark.createDataFrame(
+        jobs, "job_uid string, level_code string"
+    ).createOrReplaceTempView("t_jobs")
+    spark.createDataFrame(
+        snap, "job_uid string, snapshot_date date"
+    ).createOrReplaceTempView("t_snap")
     return "t_jobs", "t_snap"
 
 
@@ -41,11 +53,18 @@ def test_key_exchanges_counts_only_join_key():
     )
     assert B.key_exchanges(plan) == 2
     assert B.has_sort_merge_join(plan)
-    assert B.key_exchanges("BatchScan lake.lab.spj_jobs\nSortMergeJoin [job_uid#1]") == 0
+    assert (
+        B.key_exchanges("BatchScan lake.lab.spj_jobs\nSortMergeJoin [job_uid#1]") == 0
+    )
 
 
 def test_shuffle_write_bytes_sums_stages():
-    assert B.shuffle_write_bytes([{"shuffleWriteBytes": 100}, {"shuffleWriteBytes": None}, {}]) == 100
+    assert (
+        B.shuffle_write_bytes(
+            [{"shuffleWriteBytes": 100}, {"shuffleWriteBytes": None}, {}]
+        )
+        == 100
+    )
 
 
 def test_configs_give_same_result_and_shuffle_plan(spark, views):
@@ -53,9 +72,16 @@ def test_configs_give_same_result_and_shuffle_plan(spark, views):
     assert B.same_results(results)
     shuffle = results[0]
     assert shuffle["config"] == "shuffle"
-    assert shuffle["sort_merge_join"] and shuffle["job_uid_exchanges"] == 2  # không phải bảng Iceberg → vẫn shuffle
+    assert (
+        shuffle["sort_merge_join"] and shuffle["job_uid_exchanges"] == 2
+    )  # không phải bảng Iceberg → vẫn shuffle
     assert shuffle["shuffle_write_mb"] is None  # UI tắt trong test
     # junior: j1,j3,... (20 tin); số ngày = i % 5 + 1
     by_level = {r[0]: r for r in shuffle["_result"]}
-    assert by_level["junior"][1] == 20 and by_level["senior"][1] == 20
+    assert (
+        by_level["junior"][1] == 20
+        and by_level["senior"][1] == 19
+        and by_level[None][1] == 1
+    )
+    assert shuffle["_result"][-1][0] is None  # NULL xếp cuối
     assert "| spj |" in B.table_md(results)
