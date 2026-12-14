@@ -110,7 +110,16 @@ hình) → 11 m 25 s (mô hình mỗi 24 giờ) → 4 m 26 s (window trên 34 d�
 | 5 | T1 | `bash deploy/data/replay-tinix.sh 3000 5` (gửi ~10 phút, **không** bật `bronze_jobs`); xem `/alerts` | `KafkaDataNotConsumed` PENDING rồi FIRING sau ~10 phút (G12). 3.000 tin này vào bronze ở bước 6 (bronze giữ mọi message, silver khử trùng theo id) |
 | 6 | T1 | `bash deploy/spark/submit.sh bronze_jobs` | dashboard *JobLens – Streaming* có đường `bronze_jobs`; cảnh báo về INACTIVE |
 
-Kết quả G10–G12: `<cần đo>`.
+Kết quả (14/12/2026):
+- **G10:** lượt 1 lỗi sắp xếp `level_code` NULL; lượt 2 đo xong cả hai cấu hình nhưng `DROP TABLE … PURGE` lỗi
+  NoSuchKey 404 (Spark tự xóa file mà Lakekeeper đã xóa) làm mất kết quả – sửa: in/lưu kết quả trước khi dọn, bỏ
+  PURGE, lỗi dọn chỉ cảnh báo, tên bảng theo lượt chạy. Số đo `<cần đo>`.
+- **G11:** MongoDB trực tiếp p50 2,6 ms (cửa sổ) / 4,6 ms (lương); Trino → MongoDB 200 / 179 ms; Trino tính lại từ
+  silver 4.726 / 5.645 ms – [`../benchmarks/serving_stores.md`](../benchmarks/serving_stores.md). ✅
+- **G12:** replay 3.000 tin ở 5 tin/s khi không có job đọc → `KafkaDataNotConsumed` FIRING (lúc chụp: active
+  12 phút 42 giây, giá trị 3,78 tin/s – tốc độ trung bình 10 phút), về INACTIVE khi bật `bronze_jobs`; Prometheus đọc được
+  `metrics_joblens_driver_spark_streaming_bronze_jobs_latency_Value` = 331 ms từ pod driver. Dashboard
+  *JobLens – Streaming* chưa chụp được (Grafana chưa nạp file mới) `<cần đo>`. ✅ phần cảnh báo
 
 ## 4. Rủi ro đã biết
 

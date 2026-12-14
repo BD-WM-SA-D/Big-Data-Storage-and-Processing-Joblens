@@ -85,3 +85,9 @@ def test_configs_give_same_result_and_shuffle_plan(spark, views):
     )
     assert shuffle["_result"][-1][0] is None  # NULL xếp cuối
     assert "| spj |" in B.table_md(results)
+
+
+def test_drop_tables_never_raises(spark):
+    """Lỗi dọn bảng lab chỉ được cảnh báo: lượt chạy 14/12 mất kết quả vì DROP … PURGE ném lỗi sau khi đo xong."""
+    failed = B.drop_tables(spark, ["no_such_catalog.lab.t", "t_missing_but_if_exists"])
+    assert failed == ["no_such_catalog.lab.t"]

@@ -64,11 +64,12 @@ CONFIGS = {
 
 
 def create_tables(
-    spark: SparkSession, cat: str, buckets: int = BUCKETS
+    spark: SparkSession, cat: str, suffix: str, buckets: int = BUCKETS
 ) -> tuple[str, str]:
-    """Chép silver sang hai bảng lab cùng phân vùng bucket(N, job_uid). Ghi đè nếu đã có."""
+    """Chép silver sang hai bảng lab cùng phân vùng bucket(N, job_uid). Tên có hậu tố của lượt chạy: một lượt trước
+    xóa dở (bảng còn trong catalog nhưng mất file) không làm hỏng lượt sau."""
     spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {cat}.lab")
-    jobs, snap = f"{cat}.lab.spj_jobs", f"{cat}.lab.spj_snapshot"
+    jobs, snap = f"{cat}.lab.spj_jobs_{suffix}", f"{cat}.lab.spj_snapshot_{suffix}"
     spark.sql(
         f"CREATE OR REPLACE TABLE {jobs} USING iceberg PARTITIONED BY (bucket({buckets}, job_uid)) "
         f"AS SELECT job_uid, level_code FROM {cat}.silver.job_postings"
@@ -78,6 +79,26 @@ def create_tables(
         f"AS SELECT job_uid, snapshot_date FROM {cat}.silver.job_postings_snapshot"
     )
     return jobs, snap
+
+
+def drop_tables(spark: SparkSession, tables) -> list[str]:
+    """Xóa bảng lab mà không để lỗi dọn dẹp làm mất kết quả đo. Không dùng PURGE: 14/12/2026 `DROP TABLE … PURGE` lỗi
+    NoSuchKey 404 khi Spark tự xóa file mà catalog REST (Lakekeeper) đã xóa → job thất bại sau khi đã đo xong.
+    Trả về các bảng không xóa được (đã in lệnh xóa tay qua Trino)."""
+    failed = []
+    for t in tables:
+        try:
+            spark.sql(f"DROP TABLE IF EXISTS {t}")
+        except Exception as e:  # noqa: BLE001 – dọn dẹp: chỉ cảnh báo
+            name = "iceberg." + t.split(".", 1)[1]
+            log.warning(
+                'không xóa được %s (%s) – xóa tay: bash scripts/trino.sh "DROP TABLE %s"',
+                t,
+                type(e).__name__,
+                name,
+            )
+            failed.append(t)
+    return failed
 
 
 def query(jobs: DataFrame, snap: DataFrame) -> DataFrame:
@@ -114,7 +135,7 @@ def _stages(spark: SparkSession) -> list[dict] | None:
     app = spark.sparkContext.applicationId
     try:
         with urllib.request.urlopen(
-            f"{url}/api/v1/applications/{app}/stages?status=complete", timeout=10
+            f"{url}/api/v1/applications/{app}/stages?status=complete", timeout=60
         ) as r:
             return json.loads(r.read())
     except OSError:
@@ -208,22 +229,31 @@ def main(argv: list[str] | None = None) -> None:
 
     spark = bronze_jobs.build_session("bench-bucketing")
     cat = bronze_jobs.CATALOG
-    jobs, snap = create_tables(spark, cat)
-    sizes = {"jobs": spark.table(jobs).count(), "snapshot": spark.table(snap).count()}
-    log.info("kích thước: %s dòng, %s bucket", sizes, BUCKETS)
+    now = datetime.now(timezone.utc)
+    # bảng tên cũ do lượt 14/12 xóa dở (nếu còn) – dọn trước, lỗi thì chỉ cảnh báo
+    drop_tables(spark, (f"{cat}.lab.spj_jobs", f"{cat}.lab.spj_snapshot"))
+    jobs, snap = create_tables(spark, cat, now.strftime("%Y%m%dt%H%M%S"))
     try:
+        sizes = {
+            "jobs": spark.table(jobs).count(),
+            "snapshot": spark.table(snap).count(),
+        }
+        log.info("kích thước: %s dòng, %s bucket", sizes, BUCKETS)
         results = [run_config(spark, c, jobs, snap, args.repeat) for c in CONFIGS]
+        # in và lưu kết quả TRƯỚC khi dọn bảng (lượt 14/12: lỗi dọn dẹp làm mất cả kết quả)
+        report(results, sizes, args, now)
     finally:
         if not args.keep:
-            for t in (jobs, snap):
-                spark.sql(f"DROP TABLE IF EXISTS {t} PURGE")
+            drop_tables(spark, (jobs, snap))
+
+
+def report(results: list[dict], sizes: dict, args, now: datetime) -> None:
     same = same_results(results)
     log.info("Kết quả (giây, trung vị %s lần đo):\n%s", args.repeat, table_md(results))
     log.info("Hai cấu hình cho cùng kết quả: %s", same)
     for r in results:
         log.info("Kế hoạch – %s:\n%s", r["config"], r["_plan"][:4000])
     if not args.no_upload:
-        now = datetime.now(timezone.utc)
         body = {
             "run_at": now.isoformat(),
             "sizes": sizes,

@@ -76,7 +76,7 @@ liệu, **thêm nhiễu vào dữ liệu rồi xử lý nhiễu** – kế hoạ
 | Spark | ✅ | `spark-jobs/` (Spark 4.1.3, PySpark) | phần 2–6 |
 | Lưu trữ phân tán (HDFS hoặc tương đương) | ✅ | SeaweedFS (S3 API) + Apache Iceberg – `deploy/storage/`. Lý do không dùng HDFS: [`kien-truc.md`](kien-truc.md), hỏi đáp ở [`chay-demo.md`](chay-demo.md) mục 7 | phần 2 |
 | Hàng đợi thông điệp | ✅ | Strimzi Kafka 4.3.1 KRaft, topic khai báo bằng `KafkaTopic` – `deploy/kafka/` | phần 4 |
-| NoSQL | ✅ | MongoDB 8.0 – `deploy/mongodb/`: `province_windows` (streaming), `analytics_*` (Spark). Lý do đo được: `scripts/bench-serving.sh` – đọc kết quả tính sẵn so với tính lại từ Iceberg (🧪 chưa chạy, [`thi-nghiem-tinix.md`](thi-nghiem-tinix.md) G11) | phần 4, 6 |
+| NoSQL | ✅ | MongoDB 8.0 – `deploy/mongodb/`: `province_windows` (streaming), `analytics_*` (Spark). Lý do đo được (14/12): đọc kết quả tính sẵn trong MongoDB p50 2,6–4,6 ms, qua Trino 0,2 s, tính lại từ silver 4,7–5,6 s ([`../benchmarks/serving_stores.md`](../benchmarks/serving_stores.md)) | phần 4, 6 |
 | Kubernetes hoặc Cloud | ✅ k3d · 🧪 Codespaces | k3d trên máy (`deploy/`); GitHub Codespaces – [`cloud-codespaces.md`](cloud-codespaces.md) (chờ test lại sau sửa issue #1) | phần 1 |
 
 ## 3. Đối chiếu: kỹ năng Spark
@@ -130,7 +130,7 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 | 4 | Lưu trữ: định dạng, phân vùng, nén, dữ liệu nóng/lạnh | 4.1–4.2 | Số file trước/sau compaction (`<cần đo>`) |
 | 5 | Tích hợp hệ thống: khám phá dịch vụ, xử lý lỗi, circuit breaker, cân bằng tải | 5.1–5.3 | SQLPad nghe sai cổng do biến môi trường của Service Kubernetes; Trino lưu lược đồ MongoDB đoán từ collection rỗng |
 | 6 | Tối ưu hiệu năng: cache, tối ưu truy vấn, cấp phát tài nguyên, nút thắt | 6.0–6.2 | |
-| 7 | Giám sát và gỡ lỗi: metrics, cảnh báo, gom log, tìm nguyên nhân gốc | 7.1–7.2; lỗi OOMKilled ở `van-hanh-tinix.md` mục 2 | Giám sát luồng: Kafka Exporter + số đo Spark Structured Streaming, 3 cảnh báo, dashboard *JobLens – Streaming* (🧪, G12); Prometheus + 6 quy tắc cảnh báo (`deploy/monitoring/prometheus-values.yaml`); 11/12 thấy `ComputePodFailed` FIRING (19) trên cụm rồi về INACTIVE sau khi dọn pod lỗi (`van-hanh-tinix.md` 3b) ✅ |
+| 7 | Giám sát và gỡ lỗi: metrics, cảnh báo, gom log, tìm nguyên nhân gốc | 7.1–7.2; lỗi OOMKilled ở `van-hanh-tinix.md` mục 2 | Giám sát luồng: Kafka Exporter + số đo Spark Structured Streaming, 3 cảnh báo – `KafkaDataNotConsumed` đã FIRING rồi INACTIVE trên cụm 14/12 (✅, G12); dashboard *JobLens – Streaming*; Prometheus + 6 quy tắc cảnh báo (`deploy/monitoring/prometheus-values.yaml`); 11/12 thấy `ComputePodFailed` FIRING (19) trên cụm rồi về INACTIVE sau khi dọn pod lỗi (`van-hanh-tinix.md` 3b) ✅ |
 | 8 | Mở rộng: ngang/dọc, tự động, dự trù tài nguyên, chi phí | 8.1 | |
 | 9 | Chất lượng dữ liệu và kiểm thử: kiểm tra hợp lệ, unit, tích hợp, hiệu năng | 9.1–9.2 | Thí nghiệm nhiễu: đo precision/recall (mục 6) |
 | 10 | Bảo mật và quản trị: phân quyền, mã hóa, nhật ký kiểm toán, tuân thủ | 10.1–10.2 | Công cụ sửa dữ liệu dùng user ứng dụng, mật khẩu trong Secret |
