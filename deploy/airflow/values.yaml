@@ -75,9 +75,16 @@ dagProcessor:
       memory: 640Mi
 
 apiServer:
+  # 14/12/2026: khi Spark đang chạy, API server cần ~60 s mới mở cổng 8080 – đúng bằng cửa sổ startup probe mặc định
+  # của chart (6 × 10 s) → bị kubelet khởi động lại liên tục ("failed startup probe"), helm upgrade --wait treo.
+  # Cho tới 3 phút để khởi động và xin 250m CPU (100m bị chèn ép khi máy bận). Bài học 7.5.
+  startupProbe:
+    failureThreshold: 18
+    periodSeconds: 10
+    timeoutSeconds: 20
   resources:
     requests:
-      cpu: 100m
+      cpu: 250m
       memory: 384Mi
     limits:
       memory: 896Mi

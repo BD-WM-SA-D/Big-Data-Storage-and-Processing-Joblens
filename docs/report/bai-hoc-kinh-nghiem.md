@@ -361,6 +361,18 @@ nguyên văn giữa các báo cáo).
 - **Điều rút ra:** `set -e` không bảo vệ lệnh trong `$(...)` – script triển khai phải kiểm lỗi tường minh ở bước
   nặng; và trên một máy, việc build/triển khai tranh RAM với chính pipeline đang chạy.
 
+### 7.5. API server Airflow bị khởi động lại vì khởi động chậm hơn startup probe (2026-12-14)
+
+- **Vấn đề:** `deploy/airflow/install.sh` treo ở bước `helm upgrade --wait`. Pod API server mới `0/1`, 5 lần khởi
+  động lại trong 8 phút, mỗi lần kết thúc `Completed` (exit 0) – không phải lỗi mã.
+- **Đã thử:** xem `Last State` (không phải OOMKilled), log `--previous` (không có traceback, banner uvicorn in ra
+  sau ~60 s), sự kiện pod: `Startup probe failed: connection refused` rồi `failed startup probe, will be restarted`.
+- **Nguyên nhân:** chart mặc định cho API server 6 × 10 s để mở cổng 8080. Lúc đó Spark đang chạy trên cùng máy và
+  pod chỉ xin 100m CPU, nên nhập module Python mất ~60 s – kubelet giết đúng lúc sắp xong, vòng lặp không dứt.
+- **Giải pháp:** `apiServer.startupProbe.failureThreshold: 18` (tới 3 phút) và xin 250m CPU trong Helm values.
+- **Điều rút ra:** startup probe phải theo thời gian khởi động *trên máy bận nhất*, không phải máy rảnh; khi pod
+  "chết" với exit 0, xem sự kiện probe trước khi tìm lỗi trong mã.
+
 ## 8. Mở rộng (ngang vs dọc, tự động, dự trù tài nguyên, chi phí)
 
 ### 8.1. Từ máy 16 GB xuống 8 GB (2026-10-20 → 10-22)

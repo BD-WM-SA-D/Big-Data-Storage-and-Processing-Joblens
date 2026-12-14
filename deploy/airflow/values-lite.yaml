@@ -15,6 +15,10 @@ dagProcessor:
     limits:
       memory: 512Mi
 apiServer:
+  startupProbe:  # máy 8 GB còn chậm hơn – cùng lý do như values.yaml
+    failureThreshold: 18
+    periodSeconds: 10
+    timeoutSeconds: 20
   resources:
     requests:
       cpu: 50m
