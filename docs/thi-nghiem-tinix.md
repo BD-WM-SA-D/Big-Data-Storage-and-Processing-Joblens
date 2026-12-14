@@ -113,7 +113,8 @@ hình) → 11 m 25 s (mô hình mỗi 24 giờ) → 4 m 26 s (window trên 34 d�
 Kết quả (14/12/2026):
 - **G10:** lượt 1 lỗi sắp xếp `level_code` NULL; lượt 2 đo xong cả hai cấu hình nhưng `DROP TABLE … PURGE` lỗi
   NoSuchKey 404 (Spark tự xóa file mà Lakekeeper đã xóa) làm mất kết quả – sửa: in/lưu kết quả trước khi dọn, bỏ
-  PURGE, lỗi dọn chỉ cảnh báo, tên bảng theo lượt chạy. Số đo `<cần đo>`.
+  PURGE, lỗi dọn chỉ cảnh báo, tên bảng theo lượt chạy. Lượt 3 (18:18): Exchange theo `job_uid` 2 → **0**, shuffle ghi
+  53,63 → 0,01 MB, thời gian 5,97 → 5,71 s (trong dao động), cùng kết quả – [`../benchmarks/bucketing.md`](../benchmarks/bucketing.md). ✅
 - **G11:** MongoDB trực tiếp p50 2,6 ms (cửa sổ) / 4,6 ms (lương); Trino → MongoDB 200 / 179 ms; Trino tính lại từ
   silver 4.726 / 5.645 ms – [`../benchmarks/serving_stores.md`](../benchmarks/serving_stores.md). ✅
 - **G12:** replay 3.000 tin ở 5 tin/s khi không có job đọc → `KafkaDataNotConsumed` FIRING (lúc chụp: active

@@ -93,7 +93,7 @@ liệu, **thêm nhiễu vào dữ liệu rồi xử lý nhiễu** – kế hoạ
 | | Sort-merge join | ✅ | `analytics_spark.activity_join` – silver ⋈ snapshot theo `job_uid` (hint MERGE) |
 | | Tối ưu nhiều join | ✅ | `bench_joins.py`: sort-merge 2,61 s → broadcast 2,44 s → AQE 2,01 s → AQE + viết lại thứ tự join 1,78 s, cùng kết quả ([`../benchmarks/join_optimization.md`](../benchmarks/join_optimization.md)) |
 | 4. Hiệu năng | Partition pruning | ✅ | bronze `days(ingest_ts), source`; cờ `bronze_filter_pushed` trong `plan_checks` |
-| | Bucketing | ✅ khai báo · 🧪 bằng chứng | silver `bucket(16, job_uid)`; `bench_bucketing.py` so join có/không storage-partitioned join (Exchange theo `job_uid` 2 → 0) – chưa chạy trên cụm ([`thi-nghiem-tinix.md`](thi-nghiem-tinix.md) G10) |
+| | Bucketing | ✅ | silver `bucket(16, job_uid)`; `bench_bucketing.py` (14/12): join theo bucket của Iceberg (storage-partitioned join) bỏ 2 → 0 shuffle theo `job_uid`, shuffle ghi 53,63 → 0,01 MB, cùng kết quả ([`../benchmarks/bucketing.md`](../benchmarks/bucketing.md)) |
 | | Cache / persist | ✅ | `bronze_jobs.py` (persist mỗi micro-batch); `analytics_spark.py` |
 | | Kế hoạch thực thi | ✅ | `analytics_spark.plan_text` → `s3://joblens/reports/spark-plans/`; cột `plan_checks` trên Grafana |
 | 5. Streaming | Structured Streaming | ✅ | `bronze_jobs.py`, `stream_province_windows.py` |
