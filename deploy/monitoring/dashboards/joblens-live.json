@@ -403,8 +403,8 @@
     {
       "id": 7,
       "type": "stat",
-      "title": "Kafka → bronze delay (avg)",
-      "description": "ingest_ts − crawl_ts: from the moment a job is sent to Kafka until it is in the Iceberg table. Target ≤ 2 min.",
+      "title": "Kafka → bronze delay (last min)",
+      "description": "ingest_ts − crawl_ts for rows written in the last minute: from the moment a job is sent to Kafka until it is in the Iceberg table. Target ≤ 2 min. After a backlog (e.g. resume) it is high for a minute, then drops.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -422,7 +422,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT avg(e - c) AS delay \nFROM (SELECT to_unixtime(ingest_ts) AS e, to_unixtime(crawl_ts) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > current_timestamp - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e) AND c > 0",
+          "rawSQL": "SELECT avg(to_unixtime(ingest_ts) - to_unixtime(crawl_ts)) AS delay\nFROM iceberg.bronze.jobs_raw WHERE ingest_ts > current_timestamp - INTERVAL '1' MINUTE",
           "format": 1
         }
       ],
@@ -934,7 +934,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS seconds_ago,\n       json_extract_scalar(payload_json, '$.title') AS job_title,\n       json_extract_scalar(payload_json, '$.locations[0]') AS job_location,\n       json_extract_scalar(payload_json, '$.salary_text') AS salary\n\nFROM (SELECT to_unixtime(ingest_ts) AS e, to_unixtime(crawl_ts) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > current_timestamp - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
+          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS seconds_ago,\n       json_extract_scalar(payload_json, '$.title') AS job_title,\n       json_extract_scalar(payload_json, '$.locations[0]') AS job_location,\n       json_extract_scalar(payload_json, '$.salary_text') AS salary\nFROM (SELECT to_unixtime(ingest_ts) AS e, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > current_timestamp - INTERVAL '2' MINUTE\n      ORDER BY ingest_ts DESC LIMIT 12)\nORDER BY e DESC",
           "format": 1
         }
       ],
