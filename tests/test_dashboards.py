@@ -80,6 +80,10 @@ def test_panels(path: Path):
                     re.match(r"\s*(select|with)\b", sql, re.I) and ";" not in sql
                 ), p.get("title")
                 assert sql.count("(") == sql.count(")")
+                # cột thời gian Iceberg đã là timestamp with time zone trong Trino – with_timezone báo lỗi (16/12)
+                assert not re.search(
+                    r"with_timezone\((ingest_ts|crawl_ts|committed_at)", sql
+                ), p.get("title")
 
 
 def test_live_dashboard_covers_pipeline():

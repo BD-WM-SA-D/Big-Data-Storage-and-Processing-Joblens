@@ -227,7 +227,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) AS new_rows \nFROM (SELECT to_unixtime(with_timezone(ingest_ts, 'UTC')) AS e,\n             to_unixtime(with_timezone(crawl_ts, 'UTC')) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)",
+          "rawSQL": "SELECT count(*) AS new_rows \nFROM (SELECT to_unixtime(ingest_ts) AS e, to_unixtime(crawl_ts) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > current_timestamp - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)",
           "format": 1
         }
       ],
@@ -422,7 +422,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT avg(e - c) AS delay \nFROM (SELECT to_unixtime(with_timezone(ingest_ts, 'UTC')) AS e,\n             to_unixtime(with_timezone(crawl_ts, 'UTC')) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e) AND c > 0",
+          "rawSQL": "SELECT avg(e - c) AS delay \nFROM (SELECT to_unixtime(ingest_ts) AS e, to_unixtime(crawl_ts) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > current_timestamp - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e) AND c > 0",
           "format": 1
         }
       ],
@@ -620,7 +620,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) - count(DISTINCT concat(kafka_topic, ':', CAST(kafka_partition AS varchar), ':',\n                                        CAST(kafka_offset AS varchar))) AS duplicates\nFROM iceberg.bronze.jobs_raw WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR",
+          "rawSQL": "SELECT count(*) - count(DISTINCT concat(kafka_topic, ':', CAST(kafka_partition AS varchar), ':',\n                                        CAST(kafka_offset AS varchar))) AS duplicates\nFROM iceberg.bronze.jobs_raw WHERE ingest_ts > current_timestamp - INTERVAL '3' HOUR",
           "format": 1
         }
       ],
@@ -934,7 +934,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS \"seconds ago\",\n       json_extract_scalar(payload_json, '$.title') AS \"job title\",\n       json_extract_scalar(payload_json, '$.locations[0]') AS \"location\",\n       json_extract_scalar(payload_json, '$.salary_text') AS \"salary\"\n\nFROM (SELECT to_unixtime(with_timezone(ingest_ts, 'UTC')) AS e,\n             to_unixtime(with_timezone(crawl_ts, 'UTC')) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
+          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS \"seconds ago\",\n       json_extract_scalar(payload_json, '$.title') AS \"job title\",\n       json_extract_scalar(payload_json, '$.locations[0]') AS \"location\",\n       json_extract_scalar(payload_json, '$.salary_text') AS \"salary\"\n\nFROM (SELECT to_unixtime(ingest_ts) AS e, to_unixtime(crawl_ts) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > current_timestamp - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
           "format": 1
         }
       ],
