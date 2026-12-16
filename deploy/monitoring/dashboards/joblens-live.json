@@ -469,8 +469,8 @@
     {
       "id": 8,
       "type": "stat",
-      "title": "Micro-batch time (bronze_jobs)",
-      "description": "Time to process one micro-batch (Spark latency metric). The trigger interval is 10 s.",
+      "title": "Micro-batch time (bronze, max 1 min)",
+      "description": "Longest micro-batch of bronze_jobs in the last minute (Spark latency metric; idle triggers report 0). Below the 10 s trigger interval = the stream keeps up.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -488,7 +488,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(metrics_joblens_driver_spark_streaming_bronze_jobs_latency_Value)",
+          "expr": "max(max_over_time(metrics_joblens_driver_spark_streaming_bronze_jobs_latency_Value[1m]))",
           "legendFormat": "ms",
           "range": true
         }

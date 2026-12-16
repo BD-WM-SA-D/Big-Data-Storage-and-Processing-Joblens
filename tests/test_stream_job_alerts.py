@@ -261,6 +261,8 @@ def test_mongo_documents(spark):
         and doc["delay_s"] == 5.0
         and doc["batch_id"] == 7
     )
+    (named,) = A.to_documents(vals, batch_id=7, names=A.province_names())
+    assert named["matched_on"] == "ke toan, Hà Nội"
     assert doc["matched_ts"].tzinfo is not None
     assert {n for n, _ in A.TRINO_FIELDS} == set(doc)
 

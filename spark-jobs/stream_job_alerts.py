@@ -264,7 +264,24 @@ def _ts(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
-def to_documents(values: list[str], batch_id: int) -> list[dict]:
+def province_names() -> dict[str, str]:
+    """{location_code: tên tỉnh} từ bảng địa điểm (dbt/seeds/locations_2025.csv) – để dashboard hiện "Hà Nội" thay
+    vì "01" ở cột matched_on. Không đọc được thì trả rỗng (giữ mã)."""
+    import csv
+
+    try:
+        with open(normalize._default_locations_csv(), encoding="utf-8") as f:
+            return {
+                r["location_code"]: r["name"].removeprefix("Thành phố ")
+                for r in csv.DictReader(f)
+            }
+    except (OSError, KeyError):
+        return {}
+
+
+def to_documents(
+    values: list[str], batch_id: int, names: dict[str, str] | None = None
+) -> list[dict]:
     """Message job_match.v1 (chuỗi JSON) → document MongoDB phẳng cho dashboard: _id = match_id, điều kiện khớp gộp
     thành một chuỗi, delay_s = matched_ts − job_crawl_ts (giây)."""
     docs = []
@@ -281,7 +298,9 @@ def to_documents(values: list[str], batch_id: int) -> list[dict]:
                 "title": m["title"],
                 "company_name": m["company_name"],
                 "matched_on": ", ".join(
-                    on["keywords"] + on["skill_ids"] + on["location_codes"]
+                    on["keywords"]
+                    + on["skill_ids"]
+                    + [(names or {}).get(c, c) for c in on["location_codes"]]
                 ),
                 "matched_ts": matched,
                 "job_crawl_ts": crawled,
@@ -325,6 +344,8 @@ def mongo_sink(url: str | None):
 
 
 def batch_writer(bootstrap: str, to_mongo=lambda docs: None):
+    names = province_names()
+
     def write(batch: DataFrame, batch_id: int) -> None:
         jobs = batch.persist()
         try:
@@ -346,7 +367,9 @@ def batch_writer(bootstrap: str, to_mongo=lambda docs: None):
                 )
                 to_mongo(
                     to_documents(
-                        [r.value for r in msgs.select("value").collect()], batch_id
+                        [r.value for r in msgs.select("value").collect()],
+                        batch_id,
+                        names,
                     )
                 )
             log.info(
