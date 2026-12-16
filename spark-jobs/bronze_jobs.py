@@ -136,6 +136,8 @@ def to_bronze(kafka_df: DataFrame, ingest_ts: Column | None = None) -> DataFrame
         F.get_json_object(value, "$.payload").alias("payload_json"),
         value.alias("_value"),
         F.col("key").cast("string").alias("_key"),
+        # không ghi vào bảng; job ghép cảnh báo (stream_job_alerts) cần url để gửi kèm
+        F.get_json_object(value, "$.url").alias("_url"),
     )
     valid = F.lit(True)
     for c in REQUIRED:

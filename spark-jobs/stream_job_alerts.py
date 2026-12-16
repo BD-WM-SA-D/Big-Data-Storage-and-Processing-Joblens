@@ -1,0 +1,328 @@
+"""Streaming ghép cảnh báo việc làm: tin mới trên Kafka × đăng ký cảnh báo của người dùng → alerts.job_match.v1.
+
+ADR 0001 D4b của repo `joblens`: app (PTTKHT) ghi đăng ký vào topic compacted `app.alert_subscriptions.v1`
+(key = subscription_id); repo này đọc tin mới `jobs.raw.*.v1`, ghép với đăng ký và ghi `alerts.job_match.v1`
+(key = user_id) cho app gửi thông báo. Hợp đồng message: joblens/schemas/kafka/alert_subscription.v1.json,
+job_match.v1.json.
+
+Luồng xử lý mỗi micro-batch (foreachBatch):
+1. Tin mới: parse như bronze (`bronze_jobs.to_bronze`), chuẩn hóa như silver (`normalize_udf`: tỉnh, lương VND)
+   rồi gấp chữ (bỏ dấu, chữ thường) tiêu đề + kỹ năng + mô tả để so từ khóa.
+2. Đăng ký: đọc lại toàn bộ topic compacted bằng một lần đọc batch Kafka, giữ bản mới nhất của mỗi
+   subscription_id (theo updated_ts rồi offset), bỏ bản `delete`. Topic nhỏ (một dòng mỗi đăng ký) nên đọc lại
+   mỗi batch rẻ, và đăng ký thêm/sửa/xóa có hiệu lực ngay từ micro-batch sau – không cần state riêng.
+3. Ghép: broadcast bảng đăng ký (nhỏ) rồi lọc theo điều kiện – stream–static join không shuffle phía tin.
+4. Ghi Kafka `alerts.job_match.v1`, key = user_id.
+
+Luật ghép (mỗi nhóm điều kiện có giá trị đều phải đạt – AND; trong một nhóm chỉ cần một giá trị – OR):
+* keywords: từ khóa (đã gấp chữ) xuất hiện nguyên từ trong tiêu đề, kỹ năng hoặc mô tả của tin.
+  Gấp chữ chỉ giữ chữ và số, nên ký tự đặc biệt mất ("C++" thành "c") – giới hạn đã biết.
+* skill_ids: trùng một kỹ năng của tin (`skill_tags` trong payload, đã gấp chữ). Kỹ năng do mô hình WM trích
+  chạy theo lô, chưa có lúc tin mới đến – đây là so khớp gần đúng.
+* location_codes: tin có ít nhất một tỉnh trong danh sách.
+* salary_min_vnd: lương cao nhất của tin (VND/tháng; thiếu thì lương thấp nhất) ≥ mức yêu cầu. Tin không ghi
+  lương (thỏa thuận) **không** đạt điều kiện lương.
+* Đăng ký không có điều kiện nào thì không ghép tin nào (tránh gửi mọi tin).
+
+Giao nhận: offset Kafka nằm trong checkpoint; sink Kafka là at-least-once – chạy lại một micro-batch sau sự cố
+có thể gửi lại cùng cảnh báo. match_id = sha1(subscription_id:job_uid) cố định nên app bỏ trùng được (hợp đồng
+job_match.v1). Tin cũ được crawl lại cũng cho cùng match_id.
+
+Chạy:  bash deploy/spark/submit.sh stream_job_alerts [--trigger "10 seconds"] [--starting-offsets latest]
+Thử:   bash scripts/demo-job-alerts.sh
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+
+from pyspark.sql import Column, DataFrame, SparkSession
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
+
+import bronze_jobs
+import normalize
+from silver_job_postings import normalize_udf
+
+SUB_TOPIC = "app.alert_subscriptions.v1"
+OUT_TOPIC = "alerts.job_match.v1"
+MATCHER_VERSION = "stream_job_alerts/1"
+TS_FORMAT = (
+    "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"  # session timeZone = UTC (bronze_jobs.build_session)
+)
+
+SUB_SCHEMA = T.StructType(
+    [
+        T.StructField("schema_version", T.StringType()),
+        T.StructField("subscription_id", T.StringType()),
+        T.StructField("user_id", T.StringType()),
+        T.StructField("action", T.StringType()),
+        T.StructField("updated_ts", T.StringType()),
+        T.StructField(
+            "criteria",
+            T.StructType(
+                [
+                    T.StructField("keywords", T.ArrayType(T.StringType())),
+                    T.StructField("skill_ids", T.ArrayType(T.StringType())),
+                    T.StructField("location_codes", T.ArrayType(T.StringType())),
+                    T.StructField("salary_min_vnd", T.LongType()),
+                ]
+            ),
+        ),
+    ]
+)
+
+log = logging.getLogger("stream_job_alerts")
+
+
+@F.udf(T.StringType())
+def fold_udf(text):
+    return normalize.fold(text)
+
+
+@F.udf(T.ArrayType(T.StringType()))
+def fold_all_udf(items):
+    return [f for f in (normalize.fold(x) for x in (items or [])) if f]
+
+
+def new_jobs(raw: DataFrame) -> DataFrame:
+    """Dòng Kafka jobs.raw.* → một dòng mỗi tin: khóa, tiêu đề, tỉnh, lương và chữ đã gấp để so từ khóa."""
+    rows = bronze_jobs.to_bronze(raw).filter(F.col("_valid"))
+    n = rows.withColumn("n", normalize_udf("payload_json"))
+    return n.select(
+        F.sha1(F.concat_ws(":", "source", "source_job_id")).alias(
+            "job_uid"
+        ),  # = joblens_contracts.job_uid
+        F.col("crawl_ts"),
+        F.col("n.title").alias("title"),
+        F.col("n.company_name").alias("company_name"),
+        F.col("_url").alias("url"),
+        F.coalesce(F.col("n.location_codes"), F.array().cast("array<string>")).alias(
+            "location_codes"
+        ),
+        F.coalesce(F.col("n.salary_max_vnd"), F.col("n.salary_min_vnd")).alias(
+            "salary_top_vnd"
+        ),
+        fold_all_udf(F.col("n.skill_tags")).alias("skills_folded"),
+        F.concat(
+            F.lit(" "),
+            fold_udf(
+                F.concat_ws(
+                    " ",
+                    F.col("n.title"),
+                    F.array_join(F.col("n.skill_tags"), " "),
+                    F.col("n.description"),
+                )
+            ),
+            F.lit(" "),
+        ).alias("text_folded"),
+    ).filter(F.col("title") != "")
+
+
+def latest_subscriptions(sub_raw: DataFrame) -> DataFrame:
+    """Dòng Kafka app.alert_subscriptions.v1 → đăng ký đang hiệu lực (bản mới nhất mỗi subscription_id, bỏ delete).
+
+    Từ khóa và kỹ năng gấp chữ sẵn; danh sách rỗng nghĩa là không lọc theo nhóm đó."""
+    from pyspark.sql import Window
+
+    m = F.from_json(F.col("value").cast("string"), SUB_SCHEMA)
+    subs = sub_raw.select(m.alias("m"), F.col("offset")).filter(
+        (F.col("m.schema_version") == "alert_subscription.v1")
+        & F.col("m.subscription_id").isNotNull()
+        & F.col("m.user_id").isNotNull()
+    )
+    w = Window.partitionBy("m.subscription_id").orderBy(
+        F.to_timestamp("m.updated_ts").desc_nulls_last(), F.col("offset").desc()
+    )
+    empty = F.array().cast("array<string>")
+    return (
+        subs.withColumn("_rank", F.row_number().over(w))
+        .filter((F.col("_rank") == 1) & (F.col("m.action") == "upsert"))
+        .select(
+            F.col("m.subscription_id").alias("subscription_id"),
+            F.col("m.user_id").alias("user_id"),
+            fold_all_udf(F.coalesce("m.criteria.keywords", empty)).alias("kw"),
+            fold_all_udf(F.coalesce("m.criteria.skill_ids", empty)).alias("sk"),
+            F.coalesce("m.criteria.location_codes", empty).alias("loc"),
+            F.col("m.criteria.salary_min_vnd").alias("salary_min_vnd"),
+        )
+    )
+
+
+def _hits(values: str, cond) -> Column:
+    return F.filter(F.col(values), cond)
+
+
+def match(jobs: DataFrame, subs: DataFrame) -> DataFrame:
+    """Ghép tin × đăng ký theo luật ở đầu file. Bảng đăng ký nhỏ → broadcast."""
+    kw_hit = _hits(
+        "kw",
+        lambda k: F.position(F.concat(F.lit(" "), k, F.lit(" ")), F.col("text_folded"))
+        > 0,
+    )
+    sk_hit = _hits("sk", lambda s: F.array_contains(F.col("skills_folded"), s))
+    loc_hit = F.array_intersect(F.col("loc"), F.col("location_codes"))
+    has_any = (
+        (F.size("kw") > 0)
+        | (F.size("sk") > 0)
+        | (F.size("loc") > 0)
+        | F.col("salary_min_vnd").isNotNull()
+    )
+    ok = (
+        has_any
+        & ((F.size("kw") == 0) | (F.size(kw_hit) > 0))
+        & ((F.size("sk") == 0) | (F.size(sk_hit) > 0))
+        & ((F.size("loc") == 0) | (F.size(loc_hit) > 0))
+        & (
+            F.col("salary_min_vnd").isNull()
+            | (
+                F.col("salary_top_vnd").isNotNull()
+                & (F.col("salary_top_vnd") >= F.col("salary_min_vnd"))
+            )
+        )
+    )
+    return (
+        jobs.crossJoin(F.broadcast(subs))
+        .filter(ok)
+        .select(
+            "subscription_id",
+            "user_id",
+            "job_uid",
+            "crawl_ts",
+            "title",
+            "company_name",
+            "url",
+            kw_hit.alias("hit_keywords"),
+            sk_hit.alias("hit_skill_ids"),
+            loc_hit.alias("hit_location_codes"),
+        )
+    )
+
+
+def to_messages(matches: DataFrame, matched_ts: Column | None = None) -> DataFrame:
+    """Kết quả ghép → (key, value) theo job_match.v1. Một tin trùng nhiều lần trong batch (crawl lại) chỉ giữ một."""
+    ts = matched_ts if matched_ts is not None else F.current_timestamp()
+    body = F.struct(
+        F.lit("job_match.v1").alias("schema_version"),
+        F.sha1(F.concat_ws(":", "subscription_id", "job_uid")).alias("match_id"),
+        "subscription_id",
+        "user_id",
+        "job_uid",
+        F.date_format(ts, TS_FORMAT).alias("matched_ts"),
+        F.date_format("crawl_ts", TS_FORMAT).alias("job_crawl_ts"),
+        "title",
+        "company_name",
+        "url",
+        F.struct(
+            F.col("hit_keywords").alias("keywords"),
+            F.col("hit_skill_ids").alias("skill_ids"),
+            F.col("hit_location_codes").alias("location_codes"),
+        ).alias("matched_on"),
+        F.lit(MATCHER_VERSION).alias("matcher_version"),
+    )
+    return matches.dropDuplicates(["subscription_id", "job_uid"]).select(
+        F.col("user_id").alias("key"),
+        F.to_json(body, {"ignoreNullFields": "false"}).alias("value"),
+    )
+
+
+def read_subscriptions(spark: SparkSession, bootstrap: str) -> DataFrame:
+    """Đọc batch toàn bộ topic đăng ký (compacted). Topic chưa có message nào thì trả bảng rỗng."""
+    return (
+        spark.read.format("kafka")
+        .option("kafka.bootstrap.servers", bootstrap)
+        .option("subscribe", SUB_TOPIC)
+        .option("startingOffsets", "earliest")
+        .option("endingOffsets", "latest")
+        .load()
+    )
+
+
+def batch_writer(bootstrap: str):
+    def write(batch: DataFrame, batch_id: int) -> None:
+        jobs = batch.persist()
+        try:
+            n_jobs = jobs.count()
+            if not n_jobs:
+                return
+            subs = latest_subscriptions(
+                read_subscriptions(batch.sparkSession, bootstrap)
+            ).persist()
+            n_subs = subs.count()
+            msgs = to_messages(match(jobs, subs)).persist()
+            n_out = msgs.count()
+            if n_out:
+                (
+                    msgs.write.format("kafka")
+                    .option("kafka.bootstrap.servers", bootstrap)
+                    .option("topic", OUT_TOPIC)
+                    .save()
+                )
+            log.info(
+                "batch %s: %s tin mới × %s đăng ký → %s cảnh báo",
+                batch_id,
+                n_jobs,
+                n_subs,
+                n_out,
+            )
+            subs.unpersist()
+            msgs.unpersist()
+        finally:
+            jobs.unpersist()
+
+    return write
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--trigger", default="10 seconds")
+    p.add_argument("--starting-offsets", default="latest")
+    p.add_argument(
+        "--once",
+        action="store_true",
+        help="Xử lý dữ liệu đang có rồi dừng (availableNow)",
+    )
+    args = p.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+
+    bootstrap = os.environ["JOBLENS_KAFKA_BOOTSTRAP"]
+    spark: SparkSession = bronze_jobs.build_session("stream-job-alerts")
+    raw = (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", bootstrap)
+        .option("subscribePattern", bronze_jobs.TOPIC_PATTERN)
+        .option("startingOffsets", args.starting_offsets)
+        .option("failOnDataLoss", "false")
+        .load()
+    )
+    ckpt = os.path.join(
+        os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"), "job_alerts"
+    )
+    writer = (
+        new_jobs(raw)
+        .writeStream.queryName("job_alerts")
+        .foreachBatch(batch_writer(bootstrap))
+        .option("checkpointLocation", ckpt)
+    )
+    writer = (
+        writer.trigger(availableNow=True)
+        if args.once
+        else writer.trigger(processingTime=args.trigger)
+    )
+    query = writer.start()
+    log.info(
+        "bắt đầu: %s × %s → %s, checkpoint %s",
+        bronze_jobs.TOPIC_PATTERN,
+        SUB_TOPIC,
+        OUT_TOPIC,
+        ckpt,
+    )
+    query.awaitTermination()
+
+
+if __name__ == "__main__":
+    main()

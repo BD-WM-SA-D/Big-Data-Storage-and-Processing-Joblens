@@ -45,6 +45,7 @@ flowchart LR
   VJ -- "batch nạp lịch sử<br/>vietjobs.py --sink bronze" --> B
   K -- "Spark Structured Streaming<br/>bronze_jobs" --> B
   K -- "Spark streaming có state<br/>stream_province_windows" --> M
+  K -- "stream_job_alerts: tin mới × đăng ký<br/>app.alert_subscriptions.v1 (compacted)" --> AL[(Kafka alerts.job_match.v1<br/>→ app gửi thông báo)]
   B -- "Spark MERGE INTO + chuẩn hóa<br/>silver_job_postings" --> S
   B -- "tính lại lịch sử tin bị ảnh hưởng<br/>silver_job_history (MERGE I/U/D)" --> H
   SIM[recrawl_sim<br/>crawl lại mô phỏng] -. "synthetic" .-> B
