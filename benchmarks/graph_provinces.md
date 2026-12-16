@@ -91,6 +91,53 @@ Cặp tỉnh **khác vùng** nối mạnh nhất (motif `(a)-[e]->(b)`, `a.regio
 - Giới hạn: PageRank của GraphFrames không dùng trọng số cạnh, nên chỉ phản ánh *có nối hay không* ở ngưỡng đã chọn;
   số công ty chung phụ thuộc quy mô tỉnh (tỉnh lớn có nhiều công ty hơn) – chưa chuẩn hóa (ví dụ Jaccard).
 
-## Lần 2 – `--min-shared 100`
+## Lần 2 – 2026-12-16 12:46 (giờ VN), `--min-shared 100`
 
-`<cần đo>`
+- Mã: `458f262` (đếm bậc bằng `outDegrees`); cùng cấu hình lần 1. Cả job 61 giây.
+- Tóm tắt: 34 đỉnh, **23 có nối**, **40 cạnh** trên tối đa 253 → mật độ 0,158; 23 đỉnh có nối nằm trong 1 thành phần;
+  label propagation vẫn ra 1 cộng đồng; không thuật toán nào lỗi. Tổng cột "số tỉnh nối" = 80 = 2 × 40 (kiểm bậc đúng).
+- Thời gian từng thuật toán (s): degrees 0,59 · PageRank 8,50 · connected components 1,43 · label propagation 1,78 ·
+  triangle count 16,84 · motif 0,56.
+
+Các tỉnh có nối (11 tỉnh còn lại không có cặp nào đạt 100 công ty chung: Quảng Ngãi (308), Cà Mau (179), Quảng Trị (170), Hà Tĩnh (159), Lào Cai (157), Tuyên Quang (92), Lạng Sơn (73), Điện Biên (56), Sơn La (50), Lai Châu (48), Cao Bằng (33)):
+
+| # | Tỉnh | Vùng | Công ty | Số tỉnh nối | PageRank | Tam giác |
+|---|---|---|---|---|---|---|
+| 1 | Thành phố Hồ Chí Minh | south | 51220 | 20 | 7.28 | 18 |
+| 2 | Thành phố Hà Nội | north | 30372 | 17 | 5.9872 | 18 |
+| 3 | Đồng Nai | south | 2541 | 4 | 1.4912 | 5 |
+| 4 | Thành phố Hải Phòng | north | 2018 | 4 | 1.4912 | 5 |
+| 5 | Thành phố Đà Nẵng | central | 3447 | 4 | 1.49 | 5 |
+| 6 | Tây Ninh | south | 1897 | 3 | 1.1802 | 3 |
+| 7 | Bắc Ninh | north | 1839 | 3 | 1.1802 | 3 |
+| 8 | Thành phố Cần Thơ | south | 1270 | 2 | 0.8705 | 1 |
+| 9 | Hưng Yên | north | 1161 | 2 | 0.8705 | 1 |
+| 10 | Phú Thọ | north | 983 | 2 | 0.8705 | 1 |
+| 11 | Ninh Bình | north | 902 | 2 | 0.8705 | 1 |
+| 12 | Khánh Hòa | central | 807 | 2 | 0.8705 | 1 |
+| 13 | Lâm Đồng | central | 804 | 2 | 0.8705 | 1 |
+| 14 | Nghệ An | central | 670 | 2 | 0.8705 | 1 |
+| 15 | An Giang | south | 543 | 2 | 0.8705 | 1 |
+| 16 | Quảng Ninh | north | 445 | 2 | 0.8705 | 1 |
+| 17 | Gia Lai | central | 591 | 1 | 0.5449 | 0 |
+| 18 | Đắk Lắk | central | 568 | 1 | 0.5449 | 0 |
+| 19 | Đồng Tháp | south | 509 | 1 | 0.5449 | 0 |
+| 20 | Vĩnh Long | south | 483 | 1 | 0.5449 | 0 |
+| 21 | Thành phố Huế | central | 328 | 1 | 0.5449 | 0 |
+| 22 | Thanh Hóa | central | 573 | 1 | 0.5325 | 0 |
+| 23 | Thái Nguyên | north | 317 | 1 | 0.5325 | 0 |
+
+Cặp khác vùng mạnh nhất không đổi so với lần 1 (motif chỉ đổi ngưỡng lọc cạnh): Hà Nội – TP.HCM 3.228, Đà Nẵng –
+TP.HCM 588, Hà Nội – Đà Nẵng 486, Hải Phòng – TP.HCM 301, Phú Thọ – TP.HCM 273.
+
+**Nhận xét (so với lần 1)**
+- Nâng ngưỡng lên 100 không tách ra cụm vùng miền: đồ thị co lại thành **hình sao hai tâm**. TP.HCM nối với 20 tỉnh,
+  Hà Nội với 17; không tỉnh nào khác quá 4 cạnh, và 7 tỉnh chỉ nối đúng một trong hai tâm. PageRank của hai tâm
+  (7,28 và 5,99) gấp khoảng 4–5 lần tỉnh thứ ba (1,49).
+- Label propagation vẫn ra 1 cộng đồng vì mọi tỉnh đều treo vào cùng hai tâm, mà hai tâm nối nhau – thuật toán lan
+  nhãn không có ranh giới để dừng. Kết luận: thị trường tuyển dụng (theo công ty tuyển nhiều nơi) **tập trung về hai
+  đầu mối**, không chia theo Bắc – Trung – Nam.
+- Đà Nẵng (4 cạnh, PageRank 1,49) ngang Đồng Nai, Hải Phòng – vai trò đầu mối miền Trung chỉ rõ ở số công ty chung
+  với hai tâm, không ở số tỉnh nối.
+- Tam giác tập trung ở hai tâm (18 mỗi tâm); 7 tỉnh bậc 1 có 0 tam giác.
+- Lần sau, nếu cần tìm cụm: bỏ hai tâm khỏi đồ thị hoặc chuẩn hóa cạnh (Jaccard) trước khi chạy label propagation.
