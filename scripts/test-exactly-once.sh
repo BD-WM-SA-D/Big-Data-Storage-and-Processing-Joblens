@@ -9,10 +9,12 @@
 #   kill  (mặc định) giết pod driver sau KILL_AFTER giây – sập ở thời điểm bất kỳ, như máy/pod chết thật.
 #   crash job tự thoát ngay SAU khi commit Iceberg, TRƯỚC khi checkpoint ghi batch xong (--crash-after-rows) – tình
 #         huống xấu nhất của foreachBatch: lần chạy lại phải nhận ra batch đã ghi và bỏ qua (đếm ở dòng "bỏ qua").
-#   node  sau KILL_AFTER giây DỪNG CẢ NODE k3d đang chạy driver (docker stop – như máy mất điện), để NODE_DOWN giây
-#         (mặc định 60), bật lại, chờ node Ready rồi chạy lại job. Đây là "máy khởi động lại", không phải "mất máy":
-#         checkpoint nằm trên PVC local-path của chính node đó, k3d chạy trên một máy thật. Không dừng node điều khiển
-#         (server – mất API server); driver rơi vào đó thì script dừng, chạy lại để pod được xếp sang node khác.
+#   node  sau KILL_AFTER giây DỪNG CẢ MỘT NODE k3d (docker stop – như máy mất điện) trong NODE_DOWN giây (mặc định
+#         60), bật lại, chờ node Ready. Node bị dừng: node chạy driver nếu là agent; nếu driver ở server thì node chạy
+#         Kafka broker (mất nguồn dữ liệu giữa chừng). Không bao giờ dừng server (mất API server). Driver luôn nằm cùng
+#         node với PVC local-path spark-checkpoints (16/12: PVC ở server-0 → driver luôn ở server-0, chạy lại không
+#         đổi được). Đây là "máy khởi động lại", không phải "mất máy": PVC local-path không chuyển được sang node khác.
+#         Driver còn sống sau khi node bật lại thì không chạy lại – đo xem nó tự bắt kịp không.
 # Cần: cụm chạy, Tinix đã upload (deploy/data/upload-tinix.sh), KHÔNG có job bronze_jobs nào đang chạy
 # (script tự chạy và tự giết). Chế độ streaming: bash scripts/demo-mode.sh streaming.
 #   bash scripts/test-exactly-once.sh                    # 3.000 tin, 50 tin/giây, giết driver sau 20 giây
@@ -23,7 +25,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 N="${1:-3000}"; RATE="${2:-50}"; KILL_AFTER="${3:-20}"; MODE="${4:-kill}"
 case "$MODE" in kill|crash|node) ;; *) echo "Kịch bản phải là kill, crash hoặc node"; exit 1 ;; esac
-NODE_DOWN="${NODE_DOWN:-60}"; NODE=""; DOWN_S=0; NODE_READY_S=0
+NODE_DOWN="${NODE_DOWN:-60}"; NODE=""; WHAT=""; DOWN_S=0; NODE_READY_S=0
 TOPIC=jobs.raw.tinix.v1
 NS=compute
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/joblens"; mkdir -p "$CACHE"
@@ -86,12 +88,15 @@ if [ "$MODE" = kill ]; then
   kubectl delete -n "$NS" "$D" --grace-period=0 --force >/dev/null 2>&1 || true
 elif [ "$MODE" = node ]; then
   sleep "$KILL_AFTER"
-  D=$(driver); NODE=$(kubectl get -n "$NS" "$D" -o jsonpath='{.spec.nodeName}')
-  case "$NODE" in
-    *server*) echo "Driver đang ở node điều khiển $NODE – dừng node này làm mất API server. Dừng thử nghiệm; chạy lại."
-              kubectl delete -n "$NS" "$D" >/dev/null 2>&1 || true; kill "$REPLAY" 2>/dev/null || true; exit 2 ;;
-  esac
-  echo "==> 3/6 Sau ${KILL_AFTER} s: dừng cả node $NODE (docker stop) trong ${NODE_DOWN} s"
+  D=$(driver); NODE=$(kubectl get -n "$NS" "$D" -o jsonpath='{.spec.nodeName}'); WHAT="node chạy driver"
+  if [[ "$NODE" == *server* ]]; then  # driver bị PVC giữ ở server → dừng node của Kafka broker thay vào
+    NODE=$(kubectl get pod -n ingest joblens-dual-role-0 -o jsonpath='{.spec.nodeName}'); WHAT="node chạy Kafka broker"
+  fi
+  if [[ "$NODE" == *server* ]]; then
+    echo "Driver và Kafka broker đều ở node điều khiển $NODE – dừng node này làm mất API server. Dừng thử nghiệm."
+    kubectl delete -n "$NS" "$D" >/dev/null 2>&1 || true; kill "$REPLAY" 2>/dev/null || true; exit 2
+  fi
+  echo "==> 3/6 Sau ${KILL_AFTER} s: dừng $WHAT – $NODE (docker stop) trong ${NODE_DOWN} s"
   B_KILL=$(bronze_n)
   t_down=$(date +%s); docker stop "$NODE" >/dev/null
   sleep "$NODE_DOWN"
@@ -103,7 +108,7 @@ elif [ "$MODE" = node ]; then
   done
   NODE_READY_S=$(( $(date +%s) - t_down ))
   # pod driver cũ kẹt ở trạng thái Unknown/Running trên node vừa sập – xóa hẳn để chạy lại từ checkpoint
-  kubectl delete -n "$NS" "$D" --grace-period=0 --force >/dev/null 2>&1 || true
+  [ "$WHAT" = "node chạy driver" ] && kubectl delete -n "$NS" "$D" --grace-period=0 --force >/dev/null 2>&1 || true
 else
   echo "==> 3/6 Chờ job tự sập sau khi ghi $(( N / 3 )) dòng"
   for _ in $(seq 1 300); do [ -z "$(driver)" ] && break; sleep 2; done
@@ -120,8 +125,8 @@ for _ in $(seq 1 60); do [ "$(kafka_end)" -ge "$K0" ] && [ "$(kafka_end)" -gt 0 
 K1=$(kafka_end)
 
 echo "==> 5/6 Chạy lại bronze_jobs từ checkpoint, chờ bắt kịp"
-t0=$(date +%s)
-start_stream "$LOG2"
+t0=$(date +%s); RESTARTED="có"
+if [ "$MODE" = node ] && [ -n "$(driver)" ]; then RESTARTED="không – driver tự chạy tiếp"; else start_stream "$LOG2"; fi
 caught="có"; wait_caught_up 600 || caught="KHÔNG (quá 10 phút)"
 RECOVER=$(( $(date +%s) - t0 ))
 B1=$(bronze_n)
@@ -143,8 +148,10 @@ OK=$([ "$WROTE" -eq "$SENT" ] && [ "$DUP" -eq 0 ] && echo "ĐẠT" || echo "KHÔ
   echo "|---|---|"
   echo "| Message replay vào \`$TOPIC\` (Kafka) | $SENT |"
   echo "| Dòng bronze ghi thêm | $WROTE |"
-  echo "| Kịch bản | $MODE$([ "$MODE" = kill ] && echo " (giết driver sau ${KILL_AFTER} s)")$([ "$MODE" = node ] && echo " (dừng node $NODE sau ${KILL_AFTER} s)") |"
+  echo "| Kịch bản | $MODE$([ "$MODE" = kill ] && echo " (giết driver sau ${KILL_AFTER} s)")$([ "$MODE" = node ] && echo " (dừng node sau ${KILL_AFTER} s)") |"
+  [ "$MODE" = node ] && echo "| Node dừng | $WHAT ($NODE) |"
   [ "$MODE" = node ] && echo "| Node tắt / tới khi Ready lại | ${DOWN_S} s / ${NODE_READY_S} s |"
+  [ "$MODE" = node ] && echo "| Phải chạy lại job | $RESTARTED |"
   echo "| Đã ghi lúc sập | $(( B_KILL - B0 )) |"
   echo "| Dòng trùng (partition, offset) trong cả topic | $DUP |"
   echo "| Batch được bỏ qua vì đã ghi trước khi sập | $SKIPPED |"
