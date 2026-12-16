@@ -501,3 +501,14 @@ nguyên văn giữa các báo cáo).
   (`demo-mode.sh streaming`), xóa driver thừa, nạp từng năm một. 2022–2025 vào bronze đủ 560.131 tin, không trùng.
 - **Điều rút ra:** trên một máy, các thành phần tranh cùng RAM/đĩa – lập lịch việc nặng tuần tự; thử lại phía client
   giúp qua lỗi tạm thời nhưng không thay được việc giảm tải.
+
+### 11.6. Không dừng được node của driver streaming: PVC local-path giữ driver ở server (2026-12-16)
+
+- **Vấn đề:** thử "mất node" (`test-exactly-once.sh … node`) hai lần đều dừng ở bước 3: driver `bronze_jobs` nằm ở
+  `k3d-joblens-server-0`, dừng node này là mất API server. "Chạy lại để được xếp sang node khác" không có tác dụng.
+- **Nguyên nhân:** checkpoint nằm trên PVC `spark-checkpoints` lớp `local-path`; PV có `nodeAffinity` gắn với node tạo
+  ra nó (server-0), nên mọi pod mount PVC này đều bị xếp vào đó. Xóa PVC thì mất checkpoint → đọc lại Kafka từ đầu.
+- **Giải pháp:** khi driver ở server, kịch bản dừng node chạy Kafka broker thay vào (mất nguồn dữ liệu 66 s): ĐẠT
+  3.000/3.000, 0 trùng, driver tự chạy tiếp. Mất node chứa checkpoint vẫn chưa thử được – ghi là giới hạn.
+- **Điều rút ra:** lưu trữ cục bộ của node quyết định chỗ chạy của pod. Checkpoint streaming nên ở bộ nhớ dùng chung
+  (S3/HDFS, hoặc PVC nhân bản) thì driver mới chuyển được sang node khác khi mất máy.
