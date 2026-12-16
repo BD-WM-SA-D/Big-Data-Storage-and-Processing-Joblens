@@ -83,6 +83,9 @@ vendor_wm_lib() {
 
 # spark_image – build + nạp image Spark job, in tag ra stdout (log build ra stderr).
 spark_image() {
+  # JOBLENS_SPARK_IMAGE đặt sẵn (scripts/demo-live.sh) → dùng đúng image đó, không build/nạp lại. 16/12 lần build
+  # thứ hai cùng mã vẫn ra image id khác nên k3d nạp lại 4,5 phút – replay trong buổi demo trễ theo.
+  if [ -n "${JOBLENS_SPARK_IMAGE:-}" ]; then echo "$JOBLENS_SPARK_IMAGE"; return 0; fi
   vendor_wm_lib
   local tag; tag="$(image_tag joblens/spark-jobs 0.1.0 spark-jobs dbt/seeds deploy/mining/images.env)"
   build_import "$tag" "${REPO_ROOT}/spark-jobs/Dockerfile" "$REPO_ROOT" >&2

@@ -26,6 +26,9 @@ LOG="${HOME}/.cache/joblens"
 mkdir -p "$LOG"
 APP=stream_demo
 STAMP_FILE="${LOG}/demo-live-stamp"
+IMAGE_FILE="${LOG}/demo-live-image"
+# Sau start: mọi lệnh (resume, rate, replay) dùng đúng image đã nạp, không build lại (deploy/lib.sh spark_image)
+[ -f "$IMAGE_FILE" ] && export JOBLENS_SPARK_IMAGE="$(cat "$IMAGE_FILE")"
 
 prefix() { echo "$1" | tr '_' '-'; }
 running() {  # running JOB – tên pod đang Running của job (rỗng nếu không có)
@@ -60,7 +63,8 @@ prepare)
   bash scripts/demo-mode.sh streaming
   echo "==> 2/3 Build và nạp image Spark (bỏ qua nếu đã có)"
   load_env
-  spark_image >/dev/null
+  unset JOBLENS_SPARK_IMAGE
+  spark_image >"$IMAGE_FILE"
   echo "==> 3/3 Gửi đăng ký cảnh báo mẫu"
   bash scripts/demo-job-alerts.sh subs
   echo "Sẵn sàng. Mở Grafana: bash scripts/demo-ui.sh → http://localhost:3000/d/joblens-live"
@@ -74,7 +78,10 @@ start)
   echo "==> Kiểm tra image Spark (build/nạp nếu mã đã đổi, ~2 phút)"
   docker rm -f k3d-joblens-tools >/dev/null 2>&1 || true
   load_env
-  spark_image >/dev/null
+  unset JOBLENS_SPARK_IMAGE
+  spark_image >"$IMAGE_FILE"
+  export JOBLENS_SPARK_IMAGE="$(cat "$IMAGE_FILE")"
+  echo "    image: ${JOBLENS_SPARK_IMAGE}"
   echo "==> Bật ứng dụng streaming: 3 truy vấn bronze_jobs, province_windows, job_alerts"
   start_job "$APP" --checkpoint-suffix "$(cat "$STAMP_FILE")"
   wait_running "$APP"
