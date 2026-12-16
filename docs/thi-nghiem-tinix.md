@@ -125,7 +125,11 @@ Kết quả (14/12/2026):
 - **G12:** replay 3.000 tin ở 5 tin/s khi không có job đọc → `KafkaDataNotConsumed` FIRING (lúc chụp: active
   12 phút 42 giây, giá trị 3,78 tin/s – tốc độ trung bình 10 phút), về INACTIVE khi bật `bronze_jobs`; Prometheus đọc được
   `metrics_joblens_driver_spark_streaming_bronze_jobs_latency_Value` = 331 ms từ pod driver. Dashboard
-  *JobLens – Streaming* chưa chụp được (Grafana chưa nạp file mới) `<cần đo>`. ✅ phần cảnh báo
+  *JobLens – Streaming* chụp 16/12 ~14:29 (15 phút, replay 3.000 tin ở 50 tin/s): Kafka `jobs.raw.tinix.v1` đỉnh ~32 tin/s
+  (rate 2 phút làm mượt 50 tin/s); Spark vào ~45 dòng/s, xử lý đỉnh ~135 dòng/s (= dòng / thời gian xử lý batch, nên lớn
+  hơn tốc độ vào khi batch nhanh hơn chu kỳ); độ trễ micro-batch đỉnh ~10 s ở batch đầu (đọc phần tồn trong Kafka), còn
+  lại < 1 s; state = 0 (`bronze_jobs` không giữ state). Ảnh đầu tiên có 7–14 đường cho cùng một query (mỗi lần chạy lại
+  driver là một chuỗi) → gộp `max by (query)` (commit 2d8318b). ✅
 
 ## 4. Rủi ro đã biết
 
