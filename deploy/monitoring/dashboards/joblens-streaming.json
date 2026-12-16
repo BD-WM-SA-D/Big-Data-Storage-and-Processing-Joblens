@@ -108,7 +108,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_inputRate_total_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_inputRate_total_Value\")",
+          "expr": "max by (query) (label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_inputRate_total_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_inputRate_total_Value\"))",
           "legendFormat": "{{query}} vào"
         },
         {
@@ -117,7 +117,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_processingRate_total_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_processingRate_total_Value\")",
+          "expr": "max by (query) (label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_processingRate_total_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_processingRate_total_Value\"))",
           "legendFormat": "{{query}} xử lý"
         }
       ]
@@ -159,7 +159,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_latency_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_latency_Value\")",
+          "expr": "max by (query) (label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_latency_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_latency_Value\"))",
           "legendFormat": "{{query}}"
         }
       ]
@@ -201,7 +201,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_states_rowsTotal_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_states_rowsTotal_Value\")",
+          "expr": "max by (query) (label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_states_rowsTotal_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_states_rowsTotal_Value\"))",
           "legendFormat": "{{query}}"
         }
       ]
