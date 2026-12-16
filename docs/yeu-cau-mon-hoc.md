@@ -157,6 +157,7 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 |---|---|---|---|
 | 1 | Thí nghiệm nhiễu (mục 6, [`thi-nghiem-nhieu.md`](thi-nghiem-nhieu.md)): tiêm nhiễu → xử lý → đo | Yêu cầu thêm; Spark nhóm 2; bài học nhóm 1, 9 | ✅ cả 3 phần đã chạy trên cụm (robust xử lý đúng ~98% tin nhiễu, baseline ~42%) |
 | 2 | Thí nghiệm batch vs streaming lần 2 (không `REUSE_A`, thêm trigger 1 phút) | ADR Kappa | ✅ [`../benchmarks/batch_vs_streaming.md`](../benchmarks/batch_vs_streaming.md) Lần 2 |
+| 2b | Batch vs streaming lần 3: tốc độ 50 / 200 / 400 tin/giây (16/12) | G5, ADR Kappa | ✅ trễ p95 19–22 s, không tăng theo tốc độ – [`../benchmarks/batch_vs_streaming.md`](../benchmarks/batch_vs_streaming.md) Lần 3 |
 | 3 | Đo số file bronze trước/sau `iceberg_maintenance` | ADR Kappa (điều kiện 3), bài học 4.1 | ✅ 13 → 8 file, số dòng không đổi |
 | 4 | Chạy `stream_province_windows --output-mode append`, ghi `deploy/compat.md` | Spark nhóm 5 | ✅ |
 | 5 | Đo tối ưu nhiều join: AQE bật/tắt, thứ tự join, so kế hoạch + thời gian | Spark nhóm 3 | ✅ [`../benchmarks/join_optimization.md`](../benchmarks/join_optimization.md) (−32%) |

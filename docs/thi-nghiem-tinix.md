@@ -13,7 +13,7 @@ lưu trữ/xử lý được bao nhiêu. Mọi số để `<cần đo>` tới kh
 | G2 | **Không mất dữ liệu:** số tin parquet (năm 2022–2025, có tiêu đề) = số dòng bronze `backfill.tinix` + số dòng hỏng | đếm parquet (pyarrow) vs Trino | chênh 0 |
 | G3 | **Chuẩn hóa trên dữ liệu mọi ngành:** độ phủ lương, tỉnh, cấp bậc, kinh nghiệm | `report-real-ingest.sh` mục 4 (thêm `tinix`), GX | GX đạt; độ phủ ghi lại, so với VietJobs |
 | G4 | **Làm giàu phân tán:** `enrich_jobs` xử lý bao nhiêu tin/giây; tăng số phần (`--partitions`) và executor thì nhanh lên thế nào | log `enrich_jobs` (tin/s), Spark UI | đường cong tốc độ theo số lõi; chạy tăng dần chỉ xử lý tin mới |
-| G5 | **Đường luồng:** replay tin 2026 ở 50/200/500 tin/giây – độ trễ tới bronze, lag của consumer | `replay-tinix.sh`, Grafana (Kafka lag), `benchmark-batch-vs-streaming.sh` | trễ p95 < 60 s ở 200 tin/giây (`<cần đo>`) |
+| G5 | **Đường luồng:** replay tin 2026 ở 50/200/500 tin/giây – độ trễ tới bronze, lag của consumer | `replay-tinix.sh`, Grafana (Kafka lag), `benchmark-batch-vs-streaming.sh` | trễ p95 < 60 s ở 200 tin/giây – **16/12: 21,2 s ✅**; 50 / 400 tin/giây: 22,2 / 19,3 s ([kết quả](../benchmarks/batch_vs_streaming.md) Lần 3) |
 | G6 | **Bố cục Iceberg ở cỡ lớn:** đọc gold theo năm khi silver có/không sắp xếp, có/không `bucket(16, job_uid)` | `bench-layout.sh` trên bảng Tinix | số file đọc giảm, thời gian truy vấn ghi lại |
 | G8 | **Chịu lỗi streaming:** giết driver `bronze_jobs` giữa lúc replay (kill), và tự sập đúng sau commit Iceberg trước checkpoint (crash) | `scripts/test-exactly-once.sh … kill` / `… crash` | bronze ghi thêm = số message replay, 0 dòng trùng; kịch bản crash có ≥ 1 batch "bỏ qua" |
 | G9 | **Phục hồi bảng bằng snapshot:** xóa nhầm nửa bảng gold rồi rollback | `scripts/demo-time-travel.sh` | số dòng sau rollback = trước lỗi |
@@ -52,7 +52,7 @@ Lần chạy 08–11/12/2026 trên máy dev (WSL 11 GiB, k3d 3 node); quá trìn
 | G2 | parquet 2022–2025 (bản gốc, theo báo cáo WM) 560.142 tin; bronze 560.131 – chênh 11 = tin không có tiêu đề bị bỏ khi đọc (`<cần đo: log skipped_no_title>`) | `<cần đo>` |
 | G3 | GX lần đầu 14/15 – `has_location` 15,43 % thiếu (ngưỡng 10 %): lỗi đọc địa chỉ đầy đủ, sửa code → Tinix có tỉnh 83,3 % → 95,6 % (94,1 % khi có cả tin 2026), GX 15/15. Có lương 98,4 % | ✅ |
 | G4 | DAG chạy toàn bộ (11/12): `enrich_jobs` ~18 phút cho toàn bộ kho (~656 nghìn tin không synthetic ⇒ ~600 tin/s, 1 executor 1g + 2g overhead). Tinix có ≥ 1 kỹ năng: 213.896/606.858 tin (35 %). Đường cong theo số executor `<cần đo>`; lượt tăng dần `<cần đo>` | một phần |
-| G5 | replay toàn bộ 46.727 tin 2026 ở 200 tin/s; `bronze_jobs --once` đọc lại từ Kafka sau đó: 46.727 dòng, `rows = ids`. Độ trễ p95 `<cần đo>` | một phần |
+| G5 | replay toàn bộ 46.727 tin 2026 ở 200 tin/s; `bronze_jobs --once` đọc lại từ Kafka sau đó: 46.727 dòng, `rows = ids`. Độ trễ p95 (16/12, N=5.000, trigger 10 s): 22,2 / 21,2 / 19,3 s ở 50 / 200 / 400 tin/giây, độ đúng 0 | ✅ |
 | G6 | `<cần đo>` | |
 | G7 | 2025, mọi ngành: Excel 14,5 % (yoy có ý nghĩa), tin học văn phòng 11,4 %, Word 9,6 %, AutoCAD 5,9 %, Photoshop 3,1 %, phân tích dữ liệu 2,3 %, Canva 1,4 %, CapCut 1,2 %. So với WM (Excel 12,1 % → 14,3 % 2022 → 2025): cùng chiều; đối chiếu theo ngành `<cần đo>` | một phần |
 | G8 | kill (giết driver sau 20 s, đã ghi 2.200/3.000): bronze ghi thêm 3.000 = 3.000 message, 0 trùng, bắt kịp 151 s. crash (tự sập sau commit, đã ghi 1.200/3.000): 3.000 = 3.000, 0 trùng, **1 batch bỏ qua vì đã ghi**, bắt kịp 172 s | ✅ |

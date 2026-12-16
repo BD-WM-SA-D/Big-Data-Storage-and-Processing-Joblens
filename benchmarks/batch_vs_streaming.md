@@ -90,10 +90,58 @@ bash scripts/benchmark-batch-vs-streaming.sh 5000 100 "10 seconds"
 - **Chi phí:** ở trigger 10 s, B tốn ~2× CPU-giây và ~14× GB-giờ của A cho cùng 5.000 tin, và giữ ~1,5–1,6 GB RAM
   thường trực kể cả khi không có dữ liệu – chi phí cố định của đường streaming.
 
+### Lần 3 – 2026-12-16 (giờ VN), ba tốc độ gửi
+
+- Commit: `2da0e18` · Profile: `full` · Máy: WSL 11 GiB, k3d 1 server + 2 agent · Dữ liệu và trigger như lần 2(a).
+- Tham số: N=5000, TRIGGER=10 seconds; RATE = 50 / 200 / 400 tin/giây. Lượt 50 chạy đủ A và B (kết thúc 06:53:31Z,
+  `/tmp/joblens-bench-oWqj`); lượt 200 (07:00:44Z, `…-6fMO`) và 400 (07:07:40Z, `…-5c4Y`) dùng lại A bằng `REUSE_A`
+  nên dòng A giống nhau ở cả ba bảng.
+
+**RATE = 50 tin/giây**
+
+| Đường | Dòng | ID khác nhau | File mới | Trễ p50 (s) | Trễ p95 (s) | Trễ max (s) | Thông lượng (dòng/s) | CPU-giây | GB-giờ | RAM đỉnh (MiB) | Thời gian job (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A – batch | 5000 | 5000 | 1 | 31.0 | 31.0 | 31.0 | 161.3 | 26 | 0.0042 | 529 | 151 |
+| B – streaming | 5000 | 5000 | 10 | 10.1 | 22.2 | 24.2 | 45.8 | 67 | 0.0708 | 1634 | – |
+
+- Độ đúng: 0. Streaming khi không tải: RAM đỉnh 1634 MiB, 0.0264 GB-giờ trong 60 giây.
+
+**RATE = 200 tin/giây**
+
+| Đường | Dòng | ID khác nhau | File mới | Trễ p50 (s) | Trễ p95 (s) | Trễ max (s) | Thông lượng (dòng/s) | CPU-giây | GB-giờ | RAM đỉnh (MiB) | Thời gian job (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A – batch | 5000 | 5000 | 1 | 31.0 | 31.0 | 31.0 | 161.3 | 26 | 0.0042 | 529 | 151 |
+| B – streaming | 5000 | 5000 | 3 | 14.5 | 21.2 | 21.8 | 159.3 | 34 | 0.0380 | 1607 | – |
+
+- Độ đúng: 0. Streaming khi không tải: RAM đỉnh 1634 MiB, 0.0263 GB-giờ trong 60 giây.
+
+**RATE = 400 tin/giây**
+
+| Đường | Dòng | ID khác nhau | File mới | Trễ p50 (s) | Trễ p95 (s) | Trễ max (s) | Thông lượng (dòng/s) | CPU-giây | GB-giờ | RAM đỉnh (MiB) | Thời gian job (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A – batch | 5000 | 5000 | 1 | 31.0 | 31.0 | 31.0 | 161.3 | 26 | 0.0042 | 529 | 151 |
+| B – streaming | 5000 | 5000 | 2 | 15.0 | 19.3 | 19.8 | 199.4 | 8 | 0.0272 | 1008 | – |
+
+- Độ đúng: 0. Streaming khi không tải: RAM đỉnh 1560 MiB, 0.0244 GB-giờ trong 60 giây.
+
+**Nhận xét**
+- Cả ba tốc độ: độ đúng 0; trễ p95 của B giữ ở 19–22 s, khoảng hai chu kỳ trigger, **không tăng theo tốc độ** →
+  tới 400 tin/giây `bronze_jobs` vẫn theo kịp, chưa thấy điểm bão hòa. Chỉ tiêu G5 (p95 < 60 s ở 200 tin/giây): 21,2 s.
+- **Thông lượng của B không phải trần xử lý:** chỉ số = số dòng / (file cuối − sự kiện đầu). Ở 400 tin/giây, 5.000 tin
+  gửi xong trong 12,5 s nhưng phải chờ tới micro-batch kế tiếp (trigger 10 s) mới ghi xong → ~25 s → 199 dòng/s. Với
+  N nhỏ, chỉ số này bị chi phối bởi trigger; muốn đo trần cần N lớn hơn nhiều (ví dụ 50.000) – `<cần đo>`.
+- **Số file giảm khi tốc độ tăng** (10 → 3 → 2): mỗi micro-batch có dữ liệu ghi một file; 5.000 tin ở 50 tin/giây trải
+  trên ~100 s = 10 trigger. Luồng chậm sinh nhiều file nhỏ nhất – đúng trường hợp cần `iceberg_maintenance` gộp file.
+- **Chi phí:** ở 50 tin/giây B tốn ~2,6× CPU-giây và ~17× GB-giờ của A cho cùng 5.000 tin, và luôn giữ ~1,6 GB RAM
+  khi không tải. Số CPU-giây và RAM đỉnh của lượt 400 (8 CPU-giây, 1.008 MiB – thấp hơn cả lúc không tải) không tin
+  được: lượt chỉ ~25 s, mà metrics-server cập nhật ~15 s/lần nên chỉ có 1–2 mẫu. Không so sánh chi phí giữa các tốc độ.
+- **A ổn định so với lần 2** (31 s so với 29 s) – trễ của A là thời gian một lượt job, chưa cộng thời gian chờ lịch.
+
 ## Gợi ý các lần đo tiếp
 
 | Lần | Thay đổi | Câu hỏi |
 |---|---|---|
 | 2 | TRIGGER = "1 minute" | Trigger dài hơn → ít file hơn bao nhiêu, trễ tăng bao nhiêu? – **đã đo (Lần 2b)** |
-| 3 | RATE = 500 | Streaming có theo kịp không (trễ p95 có tăng dần)? |
+| 3 | RATE = 500 | Streaming có theo kịp không (trễ p95 có tăng dần)? – **đã đo tới 400 (Lần 3): p95 19–22 s, không tăng** |
+| 5 | N = 50.000, RATE = 400 | Thông lượng trần của `bronze_jobs` khi trigger không còn chi phối chỉ số – `<cần đo>` |
 | 4 | Sau `iceberg_maintenance` | Số file của B giảm còn bao nhiêu? – **đã đo 2026-11-04 (toàn bảng bronze): 13 → 8 file, 2.609 → 4.226 KB/file, số dòng không đổi** ([`../docs/thi-nghiem-spark.md`](../docs/thi-nghiem-spark.md) mục C) |
