@@ -13,6 +13,7 @@ Luồng xử lý mỗi micro-batch (foreachBatch):
    mỗi batch rẻ, và đăng ký thêm/sửa/xóa có hiệu lực ngay từ micro-batch sau – không cần state riêng.
 3. Ghép: broadcast bảng đăng ký (nhỏ) rồi lọc theo điều kiện – stream–static join không shuffle phía tin.
 4. Ghi Kafka `alerts.job_match.v1`, key = user_id.
+5. Bản sao vào MongoDB `joblens.job_alerts` (upsert theo match_id) cho dashboard Grafana "JobLens – Live".
 
 Luật ghép (mỗi nhóm điều kiện có giá trị đều phải đạt – AND; trong một nhóm chỉ cần một giá trị – OR):
 * keywords: từ khóa (đã gấp chữ) xuất hiện nguyên từ trong tiêu đề, kỹ năng hoặc mô tả của tin.
@@ -35,8 +36,10 @@ Thử:   bash scripts/demo-job-alerts.sh
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
+from datetime import datetime
 
 from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -49,6 +52,23 @@ from silver_job_postings import normalize_udf
 SUB_TOPIC = "app.alert_subscriptions.v1"
 OUT_TOPIC = "alerts.job_match.v1"
 MATCHER_VERSION = "stream_job_alerts/1"
+# Bản sao cảnh báo trong MongoDB (tầng phục vụ của repo này) để dashboard Grafana "JobLens – Live" đọc qua Trino;
+# Kafka alerts.job_match.v1 vẫn là đầu ra theo hợp đồng. Upsert theo match_id nên chạy lại không sinh trùng.
+MONGO_DB = "joblens"
+MONGO_COLLECTION = "job_alerts"
+TRINO_FIELDS = [  # xem stream_province_windows.TRINO_FIELDS: ghi sẵn lược đồ cho connector MongoDB của Trino
+    ("_id", "varchar"),
+    ("subscription_id", "varchar"),
+    ("user_id", "varchar"),
+    ("job_uid", "varchar"),
+    ("title", "varchar"),
+    ("company_name", "varchar"),
+    ("matched_on", "varchar"),
+    ("matched_ts", "timestamp(3)"),
+    ("job_crawl_ts", "timestamp(3)"),
+    ("delay_s", "double"),
+    ("batch_id", "bigint"),
+]
 TS_FORMAT = (
     "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"  # session timeZone = UTC (bronze_jobs.build_session)
 )
@@ -240,7 +260,69 @@ def read_subscriptions(spark: SparkSession, bootstrap: str) -> DataFrame:
     )
 
 
-def batch_writer(bootstrap: str):
+def _ts(s: str) -> datetime:
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def to_documents(values: list[str], batch_id: int) -> list[dict]:
+    """Message job_match.v1 (chuỗi JSON) → document MongoDB phẳng cho dashboard: _id = match_id, điều kiện khớp gộp
+    thành một chuỗi, delay_s = matched_ts − job_crawl_ts (giây)."""
+    docs = []
+    for v in values:
+        m = json.loads(v)
+        on = m["matched_on"]
+        matched, crawled = _ts(m["matched_ts"]), _ts(m["job_crawl_ts"])
+        docs.append(
+            {
+                "_id": m["match_id"],
+                "subscription_id": m["subscription_id"],
+                "user_id": m["user_id"],
+                "job_uid": m["job_uid"],
+                "title": m["title"],
+                "company_name": m["company_name"],
+                "matched_on": ", ".join(
+                    on["keywords"] + on["skill_ids"] + on["location_codes"]
+                ),
+                "matched_ts": matched,
+                "job_crawl_ts": crawled,
+                "delay_s": round((matched - crawled).total_seconds(), 1),
+                "batch_id": batch_id,
+            }
+        )
+    return docs
+
+
+def mongo_sink(url: str | None):
+    """Hàm ghi bản sao cảnh báo vào MongoDB; không có JOBLENS_MONGO_URL thì bỏ qua (job vẫn chạy chỉ với Kafka)."""
+    if not url:
+        return lambda docs: None
+    from pymongo import MongoClient, ReplaceOne
+
+    coll = MongoClient(url, tz_aware=True).get_default_database(MONGO_DB)[
+        MONGO_COLLECTION
+    ]
+    coll.create_index([("matched_ts", -1)])
+    coll.database["_schema"].replace_one(
+        {"table": MONGO_COLLECTION},
+        {
+            "table": MONGO_COLLECTION,
+            "fields": [
+                {"name": n, "type": t, "hidden": False} for n, t in TRINO_FIELDS
+            ],
+        },
+        upsert=True,
+    )
+
+    def write(docs: list[dict]) -> None:
+        if docs:
+            coll.bulk_write(
+                [ReplaceOne({"_id": d["_id"]}, d, upsert=True) for d in docs]
+            )
+
+    return write
+
+
+def batch_writer(bootstrap: str, to_mongo=lambda docs: None):
     def write(batch: DataFrame, batch_id: int) -> None:
         jobs = batch.persist()
         try:
@@ -259,6 +341,11 @@ def batch_writer(bootstrap: str):
                     .option("kafka.bootstrap.servers", bootstrap)
                     .option("topic", OUT_TOPIC)
                     .save()
+                )
+                to_mongo(
+                    to_documents(
+                        [r.value for r in msgs.select("value").collect()], batch_id
+                    )
                 )
             log.info(
                 "batch %s: %s tin mới × %s đăng ký → %s cảnh báo",
@@ -280,6 +367,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--trigger", default="10 seconds")
     p.add_argument("--starting-offsets", default="latest")
     p.add_argument(
+        "--checkpoint",
+        default="job_alerts",
+        help="Tên thư mục checkpoint; tên mới = bắt đầu lại",
+    )
+    p.add_argument(
         "--once",
         action="store_true",
         help="Xử lý dữ liệu đang có rồi dừng (availableNow)",
@@ -300,12 +392,14 @@ def main(argv: list[str] | None = None) -> None:
         .load()
     )
     ckpt = os.path.join(
-        os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"), "job_alerts"
+        os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"), args.checkpoint
     )
     writer = (
         new_jobs(raw)
         .writeStream.queryName("job_alerts")
-        .foreachBatch(batch_writer(bootstrap))
+        .foreachBatch(
+            batch_writer(bootstrap, mongo_sink(os.environ.get("JOBLENS_MONGO_URL")))
+        )
         .option("checkpointLocation", ckpt)
     )
     writer = (

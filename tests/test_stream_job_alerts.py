@@ -241,6 +241,30 @@ def test_messages_follow_contract(spark):
     }
 
 
+def test_mongo_documents(spark):
+    jobs = [job(1, "Kế toán")]
+    subs = [sub("s1", user="u-9", keywords=["ke toan"], location_codes=["01"])]
+    ts = F.lit(datetime(2026, 12, 16, 7, 0, 5, tzinfo=timezone.utc)).cast("timestamp")
+    vals = [
+        r.value
+        for r in A.to_messages(
+            A.match(
+                A.new_jobs(kdf(spark, jobs)), A.latest_subscriptions(kdf(spark, subs))
+            ),
+            ts,
+        ).collect()
+    ]
+    (doc,) = A.to_documents(vals, batch_id=7)
+    assert doc["_id"] == hashlib.sha1(f"s1:{uid(1)}".encode()).hexdigest()
+    assert (
+        doc["matched_on"] == "ke toan, 01"
+        and doc["delay_s"] == 5.0
+        and doc["batch_id"] == 7
+    )
+    assert doc["matched_ts"].tzinfo is not None
+    assert {n for n, _ in A.TRINO_FIELDS} == set(doc)
+
+
 def test_streaming_batches(spark, tmp_path):
     """Chạy trên luồng thật: file source thay cho Kafka, foreachBatch ghép với bảng đăng ký tĩnh."""
     src = tmp_path / "in"

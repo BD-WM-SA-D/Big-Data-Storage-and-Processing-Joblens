@@ -33,7 +33,9 @@ prometheus-node-exporter:
 
 server:
   global:
-    scrape_interval: 30s
+    # 10 s (trước đây 30 s): dashboard "JobLens – Live" làm mới 10 s – số tin/giây phải đổi kịp lúc demo bật luồng.
+    # Chỉ vài target (Kafka exporter, driver Spark, node) nên tải và dung lượng tăng không đáng kể (retention 3 ngày).
+    scrape_interval: 10s
     evaluation_interval: 30s
   retention: "3d"
   persistentVolume:

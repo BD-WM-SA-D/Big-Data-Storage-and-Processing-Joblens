@@ -3,6 +3,8 @@
 #
 #   bash scripts/demo-job-alerts.sh subs    # gửi đăng ký mẫu vào app.alert_subscriptions.v1
 #   bash scripts/demo-job-alerts.sh check   # đọc alerts.job_match.v1, kiểm hợp đồng job_match.v1, đếm theo đăng ký
+#   bash scripts/demo-job-alerts.sh add "kế toán" "Đà Nẵng" 15   # đăng ký do người xem chọn: từ khóa, tỉnh, lương
+#                                     # tối thiểu (triệu); bỏ điều kiện nào thì để "" – có hiệu lực ở micro-batch sau
 #
 # Thứ tự (ba terminal):
 #   T1  bash scripts/demo-job-alerts.sh subs
@@ -22,8 +24,58 @@ PY="${ROOT}/.venv/bin/python"
 [ -x "$PY" ] || PY=python3
 
 kafka() { kubectl exec -i -n "$NS" "$POD" -c kafka -- "$@"; }
+send_tsv() {  # send_tsv FILE – gửi các dòng "key<TAB>json" vào topic đăng ký
+  kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 \
+    --topic app.alert_subscriptions.v1 --property parse.key=true --property "key.separator=$(printf '\t')" <"$1"
+}
 
 case "${1:-}" in
+add)
+  "$PY" - "${2:-}" "${3:-}" "${4:-}" <<'EOF' >/tmp/joblens-sub-add.tsv
+import csv, json, sys, unicodedata
+from datetime import datetime, timezone
+from joblens_contracts import load_schema
+import jsonschema
+
+def fold(s):
+    s = unicodedata.normalize("NFD", s.lower().replace("đ", "d"))
+    return " ".join("".join(c for c in s if unicodedata.category(c) != "Mn").replace(".", " ").split())
+
+def short(s):
+    for p in ("thanh pho ", "tp "):
+        s = s.removeprefix(p)
+    return s
+
+kw, place, salary = (a.strip() for a in sys.argv[1:4])
+crit, label = {}, []
+if kw:
+    crit["keywords"] = [kw]
+    label.append(f"từ khóa '{kw}'")
+if place:
+    want = short(fold(place))
+    for r in csv.DictReader(open("dbt/seeds/locations_2025.csv", encoding="utf-8")):
+        if want in {short(fold(r["name"]))} | {fold(a) for a in r["aliases"].split("|")}:
+            crit["location_codes"] = [r["location_code"]]
+            label.append(r["name"])
+            break
+    else:
+        sys.exit(f"Không tìm thấy tỉnh '{place}' (xem cột name/aliases trong dbt/seeds/locations_2025.csv)")
+if salary:
+    crit["salary_min_vnd"] = int(float(salary.replace(",", ".")) * 1_000_000)
+    label.append(f"lương ≥ {salary} triệu")
+if not crit:
+    sys.exit("Cần ít nhất một điều kiện: từ khóa, tỉnh hoặc lương")
+sid = "nguoi-xem-" + datetime.now().strftime("%H%M%S")
+sub = {"schema_version": "alert_subscription.v1", "subscription_id": sid, "user_id": "demo-nguoi-xem",
+       "action": "upsert", "updated_ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+       "criteria": crit}
+jsonschema.validate(sub, load_schema("alert_subscription.v1"))
+print(f"{sid}\t{json.dumps(sub, ensure_ascii=False)}")
+print(f"Đăng ký {sid}: " + " · ".join(label), file=sys.stderr)
+EOF
+  send_tsv /tmp/joblens-sub-add.tsv
+  echo "Đã gửi. Cảnh báo khớp hiện trên dashboard JobLens – Live sau 1–2 micro-batch (cột \"đăng ký\")."
+  ;;
 subs)
   "$PY" - <<'EOF' >/tmp/joblens-subs.tsv
 import json
@@ -45,8 +97,7 @@ for s in subs:
     jsonschema.validate(s, schema)
     print(f"{s['subscription_id']}\t{json.dumps(s, ensure_ascii=False)}")
 EOF
-  kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 \
-    --topic app.alert_subscriptions.v1 --property parse.key=true --property "key.separator=$(printf '\t')" </tmp/joblens-subs.tsv
+  send_tsv /tmp/joblens-subs.tsv
   echo "Đã gửi $(wc -l </tmp/joblens-subs.tsv) đăng ký (đúng hợp đồng alert_subscription.v1):"
   cut -f1 /tmp/joblens-subs.tsv | sed 's/^/  /'
   ;;
@@ -87,5 +138,5 @@ for m in msgs[:3]:
 EOF
   ;;
 *)
-  sed -n '2,13p' "$0"; exit 1 ;;
+  sed -n '2,17p' "$0"; exit 1 ;;
 esac

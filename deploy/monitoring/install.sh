@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Cài giao diện quan sát cho buổi demo vào namespace "monitoring":
-#   Grafana 13.2.4 + plugin Trino – dashboard dashboards/joblens-demo.json (đọc bảng Iceberg qua Trino)
+#   Grafana 13.2.4 + plugin Trino – dashboards/: joblens-yeu-cau (trang chủ), joblens-live (demo luồng),
+#     joblens-streaming (giám sát), joblens-demo (bản checkpoint 10/2026) – đọc Iceberg/MongoDB qua Trino và Prometheus
 #   Kafka UI v1.5.0 (chỉ đọc)    – topic, message, lag của consumer
 #   Prometheus 3.17.0 (chart 31.2.0) + kube-state-metrics + node-exporter – cảnh báo OOMKilled, pod khởi động lại,
 #     RAM máy thấp (prometheus-values.yaml). Profile lite bỏ qua trừ khi JOBLENS_PROMETHEUS=1 (~0,5 GB RAM).
 # Cần chạy trước: deploy/kafka, deploy/trino. Chạy từ gốc repo:  bash deploy/monitoring/install.sh
-# Sửa dashboard: sửa trên Grafana (đăng nhập admin) → Export JSON → ghi đè dashboards/joblens-demo.json → chạy lại.
+# Sửa dashboard: sửa trên Grafana (đăng nhập admin) → Export JSON → ghi đè file tương ứng trong dashboards/ → chạy lại.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=deploy/lib.sh

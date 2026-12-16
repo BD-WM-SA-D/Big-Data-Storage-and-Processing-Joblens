@@ -1,5 +1,6 @@
-# Grafana 13.2.4 + plugin Trino (trino-datasource 1.4.1) – dashboard "JobLens – Big Data demo" đọc thẳng các
-# bảng Iceberg qua Trino (dashboards/joblens-demo.json, tự làm mới 5 giây).
+# Grafana 13.2.4 + plugin Trino (trino-datasource 1.4.1) – các dashboard đọc thẳng các
+# bảng Iceberg qua Trino. Dashboard trong dashboards/: joblens-yeu-cau (trang chủ – bản đồ yêu cầu môn học), joblens-live (demo luồng),
+# joblens-streaming (giám sát), joblens-demo (bản cũ, checkpoint 10/2026).
 # Mật khẩu admin nằm trong Secret "grafana-admin" do install.sh sinh; người xem không cần đăng nhập (Viewer).
 # Plugin tải từ grafana.com lần đầu khởi động rồi lưu trên PVC → buổi demo không cần Internet.
 apiVersion: v1
@@ -91,7 +92,7 @@ spec:
             - name: GF_AUTH_ANONYMOUS_ORG_ROLE
               value: Viewer
             - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
-              value: /var/lib/grafana/dashboards/joblens/joblens-demo.json
+              value: /var/lib/grafana/dashboards/joblens/joblens-yeu-cau.json
             - name: GF_DASHBOARDS_MIN_REFRESH_INTERVAL
               value: 5s
             - name: GF_ANALYTICS_REPORTING_ENABLED

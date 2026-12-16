@@ -202,6 +202,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--output-mode", choices=["update", "append"], default="update")
     p.add_argument("--starting-offsets", default="latest")
     p.add_argument(
+        "--checkpoint",
+        default=None,
+        help="Tên thư mục checkpoint (mặc định province_windows_<output mode>). Tên mới = bắt đầu lại từ "
+        "--starting-offsets – scripts/demo-live.sh dùng để không phải xử lý dồn dữ liệu cũ",
+    )
+    p.add_argument(
         "--once",
         action="store_true",
         help="Xử lý dữ liệu đang có rồi dừng (availableNow)",
@@ -223,7 +229,7 @@ def main(argv: list[str] | None = None) -> None:
     counts = windowed_counts(postings_events(raw), args.window, args.watermark)
     ckpt = os.path.join(
         os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"),
-        f"province_windows_{args.output_mode}",
+        args.checkpoint or f"province_windows_{args.output_mode}",
     )
     writer = (
         counts.writeStream.queryName("province_windows")
