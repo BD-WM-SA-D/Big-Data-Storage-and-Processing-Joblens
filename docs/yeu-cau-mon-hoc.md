@@ -104,15 +104,15 @@ liệu, **thêm nhiễu vào dữ liệu rồi xử lý nhiễu** – kế hoạ
 | 6. Phân tích nâng cao | Spark MLlib | ✅ | `analytics_spark.salary_model` – Pipeline + CrossValidator; RMSE 10,32 so với 11,20 của mô hình đoán trung vị ([`../benchmarks/spark_analytics.md`](../benchmarks/spark_analytics.md)) |
 | | Thống kê | ✅ | tương quan kinh nghiệm–lương, phân vị |
 | | Chuỗi thời gian | ✅ | lượng nạp theo giờ, trung bình trượt (`ingest_hourly`) |
-| | GraphFrames | ⬜ | chưa làm – cần hỏi giảng viên; tránh trùng bài đồ thị kỹ năng của Web Mining (WM6) – xem [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md) mục 6 |
+| | GraphFrames | 🧪 | `graph_provinces.py` (16/12): đồ thị tuyển dụng chung giữa 34 tỉnh (cạnh = số công ty tuyển ở cả hai tỉnh) – degrees, PageRank, connected components, label propagation, triangle count, motif tìm cặp tỉnh khác vùng nối mạnh; GraphFrames 0.11.0 trong image. Dữ liệu của BD, không phải đồ thị kỹ năng của WM6 ([`phoi-hop-web-mining.md`](phoi-hop-web-mining.md) mục 6). Chưa chạy trên cụm ([`thi-nghiem-tinix.md`](thi-nghiem-tinix.md) G13) |
 
 ## 4. Đối chiếu: báo cáo
 
 | Phần | Giảng viên yêu cầu | Trạng thái | Nguồn trong repo |
 |---|---|---|---|
-| 1. Định nghĩa bài toán | bài toán; vì sao hợp dữ liệu lớn; phạm vi, giới hạn | ⬜ | [`kien-truc.md`](kien-truc.md) mục 1, 4; EDA VietJobs (`joblens/docs/project-plan/13`) |
-| 2. Kiến trúc và thiết kế | Lambda/Kappa; thành phần, vai trò; sơ đồ luồng, tương tác | 🧪 tư liệu đủ | [`kien-truc.md`](kien-truc.md) (2 sơ đồ), [`adr/0001-lambda-vs-kappa.md`](adr/0001-lambda-vs-kappa.md) |
-| 3. Chi tiết triển khai | mã có tài liệu; cấu hình theo môi trường; triển khai, giám sát | ✅ tư liệu đủ | `README.md`, `deploy/README.md` (profile full/lite, Codespaces), `deploy/compat.md`, Grafana, `benchmarks/` |
+| 1. Định nghĩa bài toán | bài toán; vì sao hợp dữ liệu lớn; phạm vi, giới hạn | 🧪 bản nháp [`report/01-dinh-nghia-bai-toan.md`](report/01-dinh-nghia-bai-toan.md) | [`kien-truc.md`](kien-truc.md) mục 1, 4; EDA VietJobs (`joblens/docs/project-plan/13`) |
+| 2. Kiến trúc và thiết kế | Lambda/Kappa; thành phần, vai trò; sơ đồ luồng, tương tác | 🧪 bản nháp [`report/02-kien-truc-thiet-ke.md`](report/02-kien-truc-thiet-ke.md) | [`kien-truc.md`](kien-truc.md) (2 sơ đồ), [`adr/0001-lambda-vs-kappa.md`](adr/0001-lambda-vs-kappa.md) |
+| 3. Chi tiết triển khai | mã có tài liệu; cấu hình theo môi trường; triển khai, giám sát | ⬜ chưa viết thành văn (tư liệu đủ) | `README.md`, `deploy/README.md` (profile full/lite, Codespaces), `deploy/compat.md`, Grafana, `benchmarks/` |
 | 4. Bài học kinh nghiệm | 4 phần × 11 nhóm | 🧪 bản nháp | [`report/bai-hoc-kinh-nghiem.md`](report/bai-hoc-kinh-nghiem.md) – còn 5 chỗ `<cần đo>` |
 
 Gợi ý cho phần 1 ("vì sao hợp dữ liệu lớn"): **khối lượng** (nhiều trang tuyển dụng, tin được crawl lại nhiều lần →
@@ -160,7 +160,7 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 | 3 | Đo số file bronze trước/sau `iceberg_maintenance` | ADR Kappa (điều kiện 3), bài học 4.1 | ✅ 13 → 8 file, số dòng không đổi |
 | 4 | Chạy `stream_province_windows --output-mode append`, ghi `deploy/compat.md` | Spark nhóm 5 | ✅ |
 | 5 | Đo tối ưu nhiều join: AQE bật/tắt, thứ tự join, so kế hoạch + thời gian | Spark nhóm 3 | ✅ [`../benchmarks/join_optimization.md`](../benchmarks/join_optimization.md) (−32%) |
-| 6 | Hỏi giảng viên: có bắt buộc GraphFrames không; nếu có, làm đồ thị trên dữ liệu của BD (mục 6 của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)) | Spark nhóm 6 | ⬜ |
+| 6 | GraphFrames trên dữ liệu của BD (mục 6 của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)) – làm luôn, không chờ trả lời (16/12) | Spark nhóm 6 | 🧪 mã xong, chờ chạy |
 | 7 | Chuyển ADR 0001 (Lambda/Kappa) sang "Đã chấp nhận" sau việc 2, 3 | Báo cáo phần 2 | 🧪 |
 | 8 | Điền 5 chỗ `<cần đo>` + viết các bài học bổ sung ở mục 5 | Báo cáo phần 4 | 🧪 |
 | 9 | Viết báo cáo phần 1–3 thành văn (không chép nguyên văn giữa các báo cáo môn – R3; không dùng chung hình – R5) | Báo cáo | ⬜ |
