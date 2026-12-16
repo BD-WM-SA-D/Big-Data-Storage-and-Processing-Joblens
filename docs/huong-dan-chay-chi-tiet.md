@@ -1,5 +1,9 @@
 # HƯỚNG DẪN CHẠY CHI TIẾT TOÀN BỘ DỰ ÁN JOBLENS (IT4931)
 
+> **Ghi chú 16/12/2026:** viết 25–26/11 (PR #4), trước khi chuyển sang dữ liệu Tinix, GraphFrames, bucketing, giám sát
+> luồng. Lệnh mới nhất: [`../deploy/README.md`](../deploy/README.md), [`van-hanh-tinix.md`](van-hanh-tinix.md),
+> [`thi-nghiem-tinix.md`](thi-nghiem-tinix.md). Mục nào lệch thì theo các file đó.
+
 Tài liệu này hướng dẫn **dựng, vận hành, demo và kiểm tra** toàn bộ nền tảng Big Data JobLens trên k3d/Kubernetes, bám theo code hiện tại trong working tree (luồng đã kiểm chứng ngày 2026-11-25, xem [`deploy/compat.md`](../deploy/compat.md)).
 
 > **Tham khảo chính:** [`deploy/README.md`](../deploy/README.md), [`docs/chay-demo.md`](chay-demo.md), [`docs/demo.md`](demo.md), [`docs/tap-duot-demo.md`](tap-duot-demo.md), [`docs/kien-truc.md`](kien-truc.md)

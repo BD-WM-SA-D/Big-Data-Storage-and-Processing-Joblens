@@ -77,7 +77,7 @@ liệu, **thêm nhiễu vào dữ liệu rồi xử lý nhiễu** – kế hoạ
 | Lưu trữ phân tán (HDFS hoặc tương đương) | ✅ | SeaweedFS (S3 API) + Apache Iceberg – `deploy/storage/`. Lý do không dùng HDFS: [`kien-truc.md`](kien-truc.md), hỏi đáp ở [`chay-demo.md`](chay-demo.md) mục 7 | phần 2 |
 | Hàng đợi thông điệp | ✅ | Strimzi Kafka 4.3.1 KRaft, topic khai báo bằng `KafkaTopic` – `deploy/kafka/` | phần 4 |
 | NoSQL | ✅ | MongoDB 8.0 – `deploy/mongodb/`: `province_windows` (streaming), `analytics_*` (Spark). Lý do đo được (14/12): đọc kết quả tính sẵn trong MongoDB p50 2,6–4,6 ms, qua Trino 0,2 s, tính lại từ silver 4,7–5,6 s ([`../benchmarks/serving_stores.md`](../benchmarks/serving_stores.md)) | phần 4, 6 |
-| Kubernetes hoặc Cloud | ✅ k3d · 🧪 Codespaces | k3d trên máy (`deploy/`); GitHub Codespaces – [`cloud-codespaces.md`](cloud-codespaces.md) (chờ test lại sau sửa issue #1) | phần 1 |
+| Kubernetes hoặc Cloud | ✅ k3d · ✅ Codespaces | k3d trên máy (`deploy/`); GitHub Codespaces – [`cloud-codespaces.md`](cloud-codespaces.md) (issue #1 đã xử lý, nhóm xác nhận 16/12) | phần 1 |
 
 ## 3. Đối chiếu: kỹ năng Spark
 

@@ -1,5 +1,8 @@
 # Phân tích cấu trúc code dự án JobLens (Big-Data-Storage-and-Processing)
 
+> **Ghi chú 16/12/2026:** phân tích mã tới 26/11 (PR #4). Sau đó có thêm `ingest_tinix`, `graph_provinces`,
+> `bench_bucketing`, lịch sử SCD2, gold tăng dần – xem [`kien-truc.md`](kien-truc.md).
+
 ## 1. Tổng quan
 
 Dự án **Big-Data-Storage-and-Processing-joblens** là nền tảng Lakehouse cho đồ án IT4931 (Big Data Storage and Processing). Mục tiêu là xây dựng một hệ thống xử lý dữ liệu tuyển dụng Việt Nam quy mô lớn, bao gồm toàn bộ quy trình từ thu thập, lưu trữ, xử lý đến phục vụ dữ liệu.

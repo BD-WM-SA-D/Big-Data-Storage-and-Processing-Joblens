@@ -22,6 +22,22 @@ Phạm vi **không** đánh giá ở đây: spider/parser/mô hình IE-ABSA-IR/R
 
 ---
 
+## Tình trạng 16/12/2026
+
+Viết 26/11 (PR #4). Mã Hieu đề xuất kèm PR – kiểm `schema_version` ở bronze (R01), tỷ giá theo ngày (R04), GX theo
+batch (R06), job `gold_freshness_check` – **chưa ghép** vào main vì nhánh tách lịch sử và xung đột với thay đổi sau đó
+(`append_once`, Tinix). Đối chiếu với main hiện tại:
+
+| ID | Tình trạng |
+|---|---|
+| R07 | Đã xử lý: gold `incremental` – full-refresh 5,6 s, tăng dần 2,8 s ([`../../benchmarks/incremental_gold.md`](../../benchmarks/incremental_gold.md)) |
+| R08 | Đã xử lý: Trino limit 3 GiB, `MALLOC_ARENA_MAX=2`; các lượt DAG 11–12/12 đều 8/8 xanh ([`bai-hoc-kinh-nghiem.md`](bai-hoc-kinh-nghiem.md)) |
+| R14, R18 | Một phần: tag image `phiên-bản-gitsha`, thêm `-dirty` khi có thay đổi chưa commit (`deploy/lib.sh`); CI chưa chặn |
+| R17 | Một phần: Prometheus + 9 luật cảnh báo, `KafkaDataNotConsumed` đã FIRING trên cụm (G12); khôi phục bảng bằng snapshot đã thử (G9); chưa có Alertmanager, SLO |
+| R01, R04, R06, R10 | Còn mở: bronze chưa lọc `schema_version`; tỷ giá cố định `JOBLENS_USD_VND`; GX chạy trên cả bảng; `failOnDataLoss=false` vẫn bật |
+| R02, R03, R05, R09, R11–R13, R15, R16, R19, R20 | Chưa rà lại |
+
+
 ## 2. Bảng tổng hợp rủi ro
 
 | ID | Rủi ro | Nhóm | Tác động | Khả năng | Phát hiện sớm | Ưu tiên |

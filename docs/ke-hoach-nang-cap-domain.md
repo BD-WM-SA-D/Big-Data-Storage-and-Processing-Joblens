@@ -1,5 +1,7 @@
 # Kế hoạch nâng cấp nền tảng JobLens theo domain IT4931 Big Data Storage and Analysis
 
+> **Ghi chú 16/12/2026:** kế hoạch đề xuất 24/11 (PR #4). Việc nào đã làm, việc nào còn lại: [`yeu-cau-mon-hoc.md`](yeu-cau-mon-hoc.md).
+
 Trạng thái: **đề xuất, chưa thực thi**. File này là nguồn nội bộ để phân rã việc cần làm, không phải báo cáo môn học; khi đưa vào báo cáo phải viết lại thành văn theo quy tắc R3/R5 của nhóm.
 
 Cập nhật: 2026-11-24.
