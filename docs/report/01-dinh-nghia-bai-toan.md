@@ -108,3 +108,18 @@ giá trị theo WM). Năm nguồn với lược đồ khác nhau được đưa 
 - **Chất lượng làm giàu do WM quyết định:** từ điển kỹ năng phủ 35 % số tin Tinix (thiên về ngành IT); BD chạy lại đúng
   thư viện của WM, không tự sửa luật.
 - **Giấy phép:** Tinix CC BY-NC 4.0 – chỉ dùng phi thương mại, không phân phối lại dữ liệu (không đưa vào git).
+
+**Giới hạn của các thử nghiệm** (tình trạng 2026-12-16; cập nhật nếu chạy thêm trước khi nộp):
+
+- **Chịu lỗi mới thử một phần:** đã thử giết driver, sập giữa commit và checkpoint, và tắt node chạy Kafka broker 66 s
+  (đều 3.000/3.000, 0 trùng). Chưa thử mất node chứa checkpoint: PVC `local-path` gắn cứng với node điều khiển nên
+  driver luôn chạy ở đó (bài học 11.6). Chưa có Kafka 3 broker, MongoDB replica set để thử hỏng một bản sao.
+- **Chưa đo mở rộng ngang:** 2 executor không vừa máy 11 GiB; các job đo tháng 12 chạy Spark local mode (bài học 8.3).
+  Trần thông lượng của `bronze_jobs` cũng chưa đo – tới 400 tin/giây vẫn theo kịp (bài học 8.4).
+- **Chi phí là ước lượng thô:** CPU-giây, GB-giờ lấy từ `kubectl top` mỗi 5 giây (metrics-server ~15 giây/lần); lượt
+  ngắn chỉ có vài mẫu.
+- **Giám sát chưa có kênh báo:** luật cảnh báo Prometheus đã kích hoạt đúng (ví dụ `KafkaDataNotConsumed`) nhưng chưa có
+  Alertmanager gửi đi; chưa có SLO p99,9.
+- **Một số mục góp ý chưa làm:** phiên/phễu trên `events.user.v1`, replay Kappa vào nhánh Iceberg, tỷ giá theo ngày.
+- **Ghép với Web Mining và dữ liệu crawl thật:** mã phía BD xong, nhưng tới 16/12 chưa chạy dữ liệu crawl thật qua
+  toàn bộ đường ống (thí nghiệm F) và chưa chạy image mô hình thật của WM trên cụm.

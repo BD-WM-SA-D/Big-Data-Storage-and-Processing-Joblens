@@ -143,9 +143,11 @@ nguyên văn giữa các báo cáo).
 
 - **Vấn đề:** thí nghiệm lần 1 (trigger 10 giây, 100 tin/giây, 5.000 tin): streaming chỉ ghi 2 file trong ~50 giây gửi;
   độ trễ p50 46,2 giây – mỗi micro-batch có dữ liệu chạy lâu hơn 10 giây.
-- **Đã thử:** `<cần đo>`: xem *Batch Duration* trên Spark UI; giảm số lần quét trong `foreachBatch` (hiện `persist` + 2 lần
-  `count` + ghi); tăng executor.
-- **Giải pháp tạm:** chấp nhận – p95 60,6 giây vẫn đạt chỉ tiêu ≤ 2 phút.
+- **Đã thử:** đo lại cùng trigger 10 giây khi cụm ít việc hơn: p50 9,8 s (04/11, 100 tin/giây) và 10,1 / 14,5 / 15,0 s
+  (16/12, 50 / 200 / 400 tin/giây). Từ 14/12 thời gian xử lý mỗi micro-batch đọc được từ metric `latency` của query
+  `bronze_jobs` trên Prometheus: 331 ms lúc đo – nhỏ hơn nhiều so với chu kỳ 10 giây.
+- **Giải pháp:** không cần tăng executor – micro-batch hiện vừa chu kỳ; lần 1 chậm vì cụm đang chạy nhiều thành phần
+  cùng lúc (suy ra từ số đo sau, không đo trực tiếp lúc đó). p95 cả ba lần đều đạt chỉ tiêu ≤ 2 phút.
 - **Điều rút ra:** trigger chỉ là chu kỳ tối thiểu; độ trễ thật = thời gian xử lý micro-batch. Đo trước khi chọn trigger.
 
 ### 3.2. Ghi idempotent cho sink ngoài Spark
@@ -185,7 +187,7 @@ nguyên văn giữa các báo cáo).
   chưa được bật – bronze không có dòng nào của đường luồng.
 - **Đã thử:** (a) replay lại – gửi trùng vào topic; (b) bật streaming liên tục rồi đợi.
 - **Giải pháp:** dữ liệu vẫn nằm trong topic (giữ 7 ngày); chạy `bronze_jobs --once` – đọc từ offset chưa xử lý, ghi
-  hết rồi tự dừng. Kết quả: `<cần đo: số dòng jobs.raw.tinix.v1 trong bronze, rows = ids>`.
+  hết rồi tự dừng. Kết quả: bronze nhận đủ 46.727 dòng của `jobs.raw.tinix.v1`, `rows = ids` (không trùng).
 - **Điều rút ra:** Kafka tách nơi gửi và nơi đọc – hai bên không cần chạy cùng lúc; retention của topic là cửa sổ
   để phục hồi khi phía đọc dừng.
 
@@ -289,7 +291,8 @@ nguyên văn giữa các báo cáo).
 
 - **Vấn đề:** "thời gian job" batch 468 giây chủ yếu là `k3d image import` image Spark ~2 GB vào từng node (lần đo
   2026-10-23); mỗi `submit.sh` đều nạp lại.
-- **Giải pháp:** `deploy/lib.sh build_import` so ID image trên từng node (crictl), trùng thì bỏ qua. Hiệu quả: `<cần đo>`.
+- **Giải pháp:** `deploy/lib.sh build_import` so ID image trên từng node (crictl), trùng thì bỏ qua. Hiệu quả: "thời gian job" batch 5.000 tin 468 s (23/10, có nạp image) → 130 s và 124 s (04/11) →
+  151 s (16/12) khi image đã có sẵn trên node (`benchmarks/batch_vs_streaming.md`).
 - **Điều rút ra:** đo từng bước của "thời gian chạy" trước khi tối ưu – nút thắt nằm ở triển khai, không phải Spark.
 
 ### 6.2. Broadcast join cho bảng tỉnh
@@ -315,8 +318,8 @@ nguyên văn giữa các báo cáo).
   MarkDistinct 367 MB. Viết lại không dùng distinct (nhóm có tỉnh đếm mọi dòng, nhóm 'ALL' tỉnh chỉ đếm dòng tỉnh đầu
   tiên của tin). Sau sửa, dbt xanh một lần (PASS=70) nhưng lần sau pod Trino bị **OOMKilled** giữa chừng (33 lần khởi
   động lại) – không phải truy vấn vượt trần (lỗi đó Trino báo rõ, không chết) mà tràn bộ nhớ ngoài heap của container.
-  Nâng limit 2304Mi → 3 GiB (giữ heap 1400M), `MALLOC_ARENA_MAX=2`, dbt tự thử lại. Kết quả: `<cần đo: PASS/ERROR,
-  số lần Trino khởi động lại trong một lần DAG chạy>`. Bài học kép: "Connection refused" từ Trino thì xem Last State
+  Nâng limit 2304Mi → 3 GiB (giữ heap 1400M), `MALLOC_ARENA_MAX=2`, dbt tự thử lại. Kết quả: các lượt `joblens_pipeline`
+  11–12/12 đều 8/8 xanh, task dbt 1 m 46 s; số lần Trino khởi động lại trong một lượt chưa ghi: `<cần đo>`. Bài học kép: "Connection refused" từ Trino thì xem Last State
   của pod trước khi sửa SQL – cùng triệu chứng, hai nguyên nhân khác nhau (truy vấn vượt trần vs container OOM).
 - **Điều rút ra:** trên engine không materialize CTE, CTE dùng nhiều lần là truy vấn chạy nhiều lần; với dữ liệu lớn,
   tách phần nặng thành bảng trung gian. Bỏ trùng trước khi nối để bảng băm nhỏ.
@@ -384,6 +387,35 @@ nguyên văn giữa các báo cáo).
   `lite` cho máy 8 GB (ước tính 3–3,5 GB nhàn rỗi, `<cần đo>`); máy 4 GB: không đủ, dùng Codespaces.
 - **Điều rút ra:** dự trù theo số đo, không theo bảng ước lượng; giảm cụm theo chiều dọc (bớt node, bớt heap) trước,
   mở rộng ngang (thêm Trino worker, executor) khi có máy lớn hơn – cấu hình đã tách theo profile.
+
+### 8.2. Huấn luyện mô hình chiếm phần lớn thời gian DAG (2026-12-11 → 12-12)
+
+- **Vấn đề:** `spark_analytics` là task dài nhất của `joblens_pipeline` (20 m 28 s): CrossValidator của MLlib fit 12 mô
+  hình trên toàn bộ tin có lương ở *mỗi* lượt chạy giờ.
+- **Giải pháp:** (1) huấn luyện trên mẫu băm 100 nghìn tin (`MODEL_MAX_ROWS`) – task còn 17 m 50 s; (2) chỉ huấn luyện
+  lại sau 24 giờ (`--model-every-hours`, đọc lần gần nhất trong `analytics_runs`) – lượt bỏ qua mô hình cả DAG còn
+  19 m 17 s so với 30 m 47 s lượt có huấn luyện (12/12).
+- **Điều rút ra:** chi phí nên theo tần suất dữ liệu thật sự thay đổi: mô hình lương không cần học lại mỗi giờ; mẫu băm
+  giữ kết quả ổn định giữa các lần chạy.
+
+### 8.3. Chưa đo được mở rộng ngang trên một máy (2026-12)
+
+- **Vấn đề:** muốn so 1 và 2 executor cho cùng job batch, nhưng với WSL 11 GiB, 2 executor cộng driver và các dịch vụ
+  thường trực (Kafka, Trino, Airflow, MongoDB) không vừa bộ nhớ. Các job đo tháng 12 (ví dụ GraphFrames G13) chạy
+  `EXECUTORS=0` – Spark local mode trong pod driver 2 GB.
+- **Giải pháp tạm:** đo các tối ưu không cần thêm máy (bucketing bỏ shuffle, join, layout Iceberg, tăng dần); ghi mở
+  rộng ngang là giới hạn của báo cáo.
+- **Điều rút ra:** trên một máy, tài nguyên thường trực mới là trần – muốn đo mở rộng ngang phải có cụm nhiều máy thật
+  (hoặc tắt bớt dịch vụ, khi đó số đo không còn đại diện cho hệ thống chạy đủ).
+
+### 8.4. Chỉ số thông lượng bị chu kỳ trigger chi phối (2026-12-16)
+
+- **Vấn đề:** thí nghiệm batch vs streaming lần 3: gửi 5.000 tin ở 400 tin/giây nhưng thông lượng đo được chỉ 199 dòng/s.
+- **Nguyên nhân:** thông lượng = số dòng / (file cuối − sự kiện đầu); 5.000 tin gửi xong trong 12,5 s nhưng phải chờ
+  micro-batch kế tiếp (trigger 10 s) mới ghi xong. Độ trễ p95 không tăng (22,2 → 19,3 s từ 50 → 400 tin/giây) –
+  job vẫn theo kịp, chưa bão hòa.
+- **Điều rút ra:** muốn tìm trần xử lý phải gửi đủ lâu để chu kỳ trigger không còn chiếm phần lớn thời gian đo (N lớn
+  hơn nhiều lần tốc độ × trigger); chỉ số "theo kịp" đáng tin hơn là độ trễ có tăng dần hay không.
 
 ## 9. Chất lượng dữ liệu và kiểm thử
 
@@ -454,6 +486,24 @@ nguyên văn giữa các báo cáo).
 - **Giải pháp:** MongoDB user `joblens` chỉ `readWrite` trên database `joblens`; Kafka UI chế độ chỉ đọc (topic chỉ tạo
   bằng `KafkaTopic`); Airflow chỉ được tạo pod trong namespace `compute` (`deploy/airflow/rbac.yaml`).
 - **Điều rút ra:** mỗi thành phần một quyền vừa đủ; giao diện quản trị dễ bị dùng để "sửa nhanh" ngoài manifest.
+
+### 10.3. Giấy phép dữ liệu quyết định nơi lưu
+
+- **Vấn đề:** dữ liệu chính Tinix theo CC BY-NC 4.0 (phi thương mại, không phân phối lại); VietJobs phải trích dẫn theo
+  giấy phép của dataset.
+- **Giải pháp:** file gốc chỉ nằm trong S3 của cụm (`s3://joblens/raw/…`), nạp bằng script upload; git chỉ có mã và
+  fixtures; pre-commit chặn file dữ liệu; báo cáo ghi nguồn và giấy phép ([ADR 0002](../adr/0002-tinix-du-lieu-chinh.md)).
+- **Điều rút ra:** giấy phép là ràng buộc kiến trúc – nó quyết định dữ liệu được ở đâu, ai đọc được, sản phẩm nào được
+  công bố – nên ghi vào ADR ngay khi chọn nguồn dữ liệu.
+
+### 10.4. Truy vết dòng dữ liệu tới tận message gốc
+
+- **Giải pháp:** bronze giữ `kafka_topic, kafka_partition, kafka_offset` và payload nguyên trạng; message hỏng không bị
+  bỏ im lặng mà vào `bronze.ingest_errors` kèm lý do; mỗi lần ghi Iceberg gắn khóa `<query id>:<batch id>` vào summary
+  snapshot. Từ một dòng gold có thể lần ngược về silver (`job_uid`), bronze và đúng offset Kafka; lịch sử snapshot cho
+  biết job nào ghi lúc nào và cho phép quay lại (bài học 11.4).
+- **Điều rút ra:** truy vết (lineage) và nhật ký ghi rẻ nhất khi thiết kế vào cột và metadata từ tầng đầu tiên – cùng
+  các cột đó phục vụ luôn kiểm thử exactly-once (đếm trùng theo partition/offset).
 
 ## 11. Chịu lỗi (phục hồi, nhân bản, sao lưu, khôi phục thảm họa)
 

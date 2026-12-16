@@ -162,8 +162,8 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 | 4 | Chạy `stream_province_windows --output-mode append`, ghi `deploy/compat.md` | Spark nhóm 5 | ✅ |
 | 5 | Đo tối ưu nhiều join: AQE bật/tắt, thứ tự join, so kế hoạch + thời gian | Spark nhóm 3 | ✅ [`../benchmarks/join_optimization.md`](../benchmarks/join_optimization.md) (−32%) |
 | 6 | GraphFrames trên dữ liệu của BD (mục 6 của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)) – làm luôn, không chờ trả lời (16/12) | Spark nhóm 6 | ✅ 16/12 |
-| 7 | Chuyển ADR 0001 (Lambda/Kappa) sang "Đã chấp nhận" sau việc 2, 3 | Báo cáo phần 2 | 🧪 |
-| 8 | Điền 5 chỗ `<cần đo>` + viết các bài học bổ sung ở mục 5 | Báo cáo phần 4 | 🧪 |
+| 7 | Chuyển ADR 0001 (Lambda/Kappa) sang "Đã chấp nhận" sau việc 2, 3 | Báo cáo phần 2 | ✅ 16/12 (kèm lần đo 3; chờ người kiểm tra ký) |
+| 8 | Điền 5 chỗ `<cần đo>` + viết các bài học bổ sung ở mục 5 | Báo cáo phần 4 | 🧪 16/12: điền 4 chỗ, thêm bài học 8.2–8.4, 10.3–10.4, 11.6; còn 2 chỗ (số lần Trino khởi động lại, RAM profile lite) |
 | 9 | Viết báo cáo phần 1–3 thành văn (không chép nguyên văn giữa các báo cáo môn – R3; không dùng chung hình – R5) | Báo cáo | ⬜ |
 | 10 | Ghép với Web Mining theo [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md) (crawler → Kafka, image mô hình, mart gold còn thiếu) | Hệ thống hoàn chỉnh | 🧪 phía BD xong mã (issue #2): `bronze_reviews`, bảng WM, 3 task mô hình, 4 bảng gold – chờ WM sửa pyiceberg-core rồi chạy stub trên cụm; chưa có buổi gửi dữ liệu crawl |
 | 11 | Slide + video dự phòng cho buổi thuyết trình (tuần 13–15) | Thuyết trình | ⬜ |
