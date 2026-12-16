@@ -530,7 +530,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT committed_at AS committed_at, operation,\n       element_at(summary, 'added-records') AS added_rows, element_at(summary, 'total-records') AS total_rows\nFROM iceberg.silver.\"job_postings$snapshots\" ORDER BY committed_at DESC",
+          "rawSQL": "SELECT committed_at AS committed_at, operation,\n       coalesce(element_at(summary, 'added-records'), '–') AS added_rows,\n       coalesce(element_at(summary, 'total-records'), '–') AS total_rows\nFROM iceberg.silver.\"job_postings$snapshots\" ORDER BY committed_at DESC",
           "format": 1
         }
       ],
@@ -613,7 +613,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT 'bronze.jobs_raw' AS table, count(*) AS files, round(avg(file_size_in_bytes) / 1048576.0, 2) AS avg_mb,\n       sum(record_count) AS rows FROM iceberg.bronze.\"jobs_raw$files\"\nUNION ALL\nSELECT 'silver.job_postings', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings$files\"\nUNION ALL\nSELECT 'silver.job_postings_snapshot', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings_snapshot$files\"",
+          "rawSQL": "SELECT 'bronze.jobs_raw' AS table_name, count(*) AS files, round(avg(file_size_in_bytes) / 1048576.0, 2) AS avg_mb,\n       sum(record_count) AS rows FROM iceberg.bronze.\"jobs_raw$files\"\nUNION ALL\nSELECT 'silver.job_postings', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings$files\"\nUNION ALL\nSELECT 'silver.job_postings_snapshot', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings_snapshot$files\"",
           "format": 1
         }
       ],
@@ -631,12 +631,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "table"
+              "options": "table_name"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "table"
+                "value": "table name"
               }
             ]
           },
@@ -1041,15 +1041,24 @@
       },
       "options": {
         "legend": {
-          "showLegend": true,
+          "showLegend": false,
           "displayMode": "list",
-          "placement": "right"
+          "placement": "bottom"
         },
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^value (.*)$",
+            "renamePattern": "$1"
+          }
+        }
+      ]
     },
     {
       "id": 21,
@@ -1256,8 +1265,8 @@
     {
       "id": 26,
       "type": "barchart",
-      "title": "Jobs by province (top 15)",
-      "description": "",
+      "title": "Jobs by province, 2022–2026 (top 15)",
+      "description": "gold.mart_salary_role_region is monthly – summed over all months.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -1275,7 +1284,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT d.name AS province, m.job_count AS jobs\nFROM iceberg.gold.mart_salary_role_region m JOIN iceberg.gold.dim_location d USING (location_code)\nWHERE m.category_source = 'ALL' AND m.level_code = 'ALL'\nORDER BY m.job_count DESC LIMIT 15",
+          "rawSQL": "SELECT d.name AS province, sum(m.job_count) AS jobs\nFROM iceberg.gold.mart_salary_role_region m JOIN iceberg.gold.dim_location d USING (location_code)\nWHERE m.category_source = 'ALL' AND m.level_code = 'ALL'\nGROUP BY d.name ORDER BY jobs DESC LIMIT 15",
           "format": 1
         }
       ],
@@ -1329,8 +1338,8 @@
     {
       "id": 27,
       "type": "barchart",
-      "title": "Median salary by level (million VND / month)",
-      "description": "",
+      "title": "Median salary by level, last month of 2025 (M VND)",
+      "description": "gold.mart_salary_role_region is monthly; a median cannot be summed across months, so one month is shown.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -1348,7 +1357,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT level_code AS level, round(salary_median_vnd / 1e6, 1) AS median_salary\nFROM iceberg.gold.mart_salary_role_region\nWHERE category_source = 'ALL' AND location_code = 'ALL' AND level_code NOT IN ('ALL', 'unknown')\nORDER BY salary_median_vnd DESC NULLS LAST",
+          "rawSQL": "SELECT level_code AS level, round(salary_median_vnd / 1e6, 1) AS median_salary\nFROM iceberg.gold.mart_salary_role_region\nWHERE month = (SELECT max(month) FROM iceberg.gold.mart_salary_role_region WHERE month < DATE '2026-01-01')\n  AND category_source = 'ALL' AND location_code = 'ALL'\n  AND level_code NOT IN ('ALL', 'unknown') AND salary_median_vnd IS NOT NULL\nORDER BY salary_median_vnd DESC",
           "format": 1
         }
       ],

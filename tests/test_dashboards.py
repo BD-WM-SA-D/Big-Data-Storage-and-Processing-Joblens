@@ -82,6 +82,10 @@ def test_panels(path: Path):
                 assert sql.count("(") == sql.count(")")
                 # tên cột có dấu cách/ngoặc kép làm plugin Trino trả "No data" (16/12) – đặt tên hiển thị bằng displayName
                 assert 'AS "' not in sql, p.get("title")
+                # alias trùng từ khóa Trino ("AS table" – lỗi "mismatched input 'table'" 16/12)
+                assert not re.search(
+                    r"\bAS (table|order|group|select|from|where|values)\b", sql, re.I
+                ), p.get("title")
                 # cột thời gian Iceberg đã là timestamp with time zone trong Trino – with_timezone báo lỗi (16/12)
                 assert not re.search(
                     r"with_timezone\((ingest_ts|crawl_ts|committed_at)", sql
