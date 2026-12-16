@@ -1,7 +1,7 @@
 {
   "uid": "joblens-live",
   "title": "JobLens – Live",
-  "description": "Màn hình demo luồng: bật bằng scripts/demo-live.sh start",
+  "description": "Live streaming demo: start with scripts/demo-live.sh start",
   "tags": [
     "joblens",
     "it4931"
@@ -33,7 +33,7 @@
   },
   "links": [
     {
-      "title": "Yêu cầu môn học",
+      "title": "Course requirements",
       "type": "link",
       "url": "/d/joblens-yeu-cau",
       "icon": "dashboard",
@@ -44,7 +44,7 @@
       "tooltip": ""
     },
     {
-      "title": "Streaming (giám sát)",
+      "title": "Streaming monitoring",
       "type": "link",
       "url": "/d/joblens-streaming",
       "icon": "dashboard",
@@ -69,14 +69,14 @@
       "transparent": true,
       "options": {
         "mode": "markdown",
-        "content": "### Dữ liệu đi qua hệ thống ngay lúc này\n**Kafka** <span style=\"color:#3274D9\">■</span> → **Spark Structured Streaming** <span style=\"color:#8F3BB8\">■</span> chạy 3 truy vấn song song, ghi ra\n**Iceberg bronze** <span style=\"color:#1F9D74\">■</span> (lưu trữ thô, exactly-once) · **MongoDB** <span style=\"color:#E0752D\">■</span> (đếm theo cửa sổ thời gian và tỉnh, có watermark) ·\n**cảnh báo việc làm** <span style=\"color:#C4314B\">■</span> (ghép tin mới với đăng ký của người dùng). Ô xám = chưa có dữ liệu chạy qua; tự làm mới 10 giây."
+        "content": "### Data flowing through the system right now\n**Kafka** <span style=\"color:#3274D9\">■</span> → **Spark Structured Streaming** <span style=\"color:#8F3BB8\">■</span> runs 3 queries in parallel and writes to\n**Iceberg bronze** <span style=\"color:#1F9D74\">■</span> (raw storage, exactly-once) · **MongoDB** <span style=\"color:#E0752D\">■</span> (counts per 5-minute window × province, with watermark) ·\n**job alerts** <span style=\"color:#C4314B\">■</span> (new jobs matched against user subscriptions). Grey = nothing flowing yet; refreshes every 10 s."
       }
     },
     {
       "id": 2,
       "type": "stat",
-      "title": "① Kafka – tin nhận mỗi giây",
-      "description": "Tốc độ ghi vào các topic jobs.raw.*.v1 (Kafka Exporter, trung bình 1 phút).",
+      "title": "① Kafka",
+      "description": "Write rate into the jobs.raw.*.v1 topics (Kafka Exporter, 1-minute average).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -95,13 +95,13 @@
             "uid": "prometheus"
           },
           "expr": "sum(rate(kafka_topic_partition_current_offset{topic=~\"jobs\\\\.raw\\\\..*\"}[1m]))",
-          "legendFormat": "tin/s",
+          "legendFormat": "msg/s",
           "range": true
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "suffix: tin/s",
+          "unit": "suffix: msg/s",
           "noValue": "0",
           "color": {
             "mode": "thresholds"
@@ -141,31 +141,15 @@
     },
     {
       "id": 3,
-      "type": "text",
-      "title": "",
-      "gridPos": {
-        "x": 5,
-        "y": 3,
-        "w": 1,
-        "h": 6
-      },
-      "transparent": true,
-      "options": {
-        "mode": "html",
-        "content": "<div style=\"font-size:44px;line-height:150px;text-align:center;opacity:.75\">→</div>"
-      }
-    },
-    {
-      "id": 4,
       "type": "stat",
-      "title": "② Spark Streaming – truy vấn đang chạy",
-      "description": "Số query Structured Streaming đang báo metric: bronze_jobs, province_windows, job_alerts.",
+      "title": "② Spark Structured Streaming",
+      "description": "Streaming queries currently reporting metrics: bronze_jobs, province_windows, job_alerts.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 6,
+        "x": 5,
         "y": 3,
         "w": 5,
         "h": 6
@@ -178,13 +162,13 @@
             "uid": "prometheus"
           },
           "expr": "count(count by (query) (label_replace({__name__=~\"metrics_joblens_driver_spark_streaming_.*_latency_Value\"}, \"query\", \"$1\", \"__name__\", \"metrics_joblens_driver_spark_streaming_(.*)_latency_Value\"))) or vector(0)",
-          "legendFormat": "query",
+          "legendFormat": "queries",
           "range": true
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "suffix: / 3",
+          "unit": "suffix: / 3 queries",
           "noValue": "0",
           "color": {
             "mode": "thresholds"
@@ -222,34 +206,18 @@
       }
     },
     {
-      "id": 5,
-      "type": "text",
-      "title": "",
-      "gridPos": {
-        "x": 11,
-        "y": 3,
-        "w": 1,
-        "h": 6
-      },
-      "transparent": true,
-      "options": {
-        "mode": "html",
-        "content": "<div style=\"font-size:44px;line-height:150px;text-align:center;opacity:.75\">⇉</div>"
-      }
-    },
-    {
-      "id": 6,
+      "id": 4,
       "type": "stat",
-      "title": "③ Iceberg bronze – dòng mới",
-      "description": "Số dòng bronze_jobs ghi vào iceberg.bronze.jobs_raw trong khoảng thời gian đang xem.",
+      "title": "③ Iceberg bronze – new rows",
+      "description": "Rows written by bronze_jobs into iceberg.bronze.jobs_raw in the selected time range.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
       },
       "gridPos": {
-        "x": 12,
+        "x": 10,
         "y": 3,
-        "w": 4,
+        "w": 5,
         "h": 6
       },
       "targets": [
@@ -259,7 +227,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) AS dong \nFROM (SELECT to_unixtime(with_timezone(ingest_ts, 'UTC')) AS e,\n             to_unixtime(with_timezone(crawl_ts, 'UTC')) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)",
+          "rawSQL": "SELECT count(*) AS new_rows \nFROM (SELECT to_unixtime(with_timezone(ingest_ts, 'UTC')) AS e,\n             to_unixtime(with_timezone(crawl_ts, 'UTC')) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)",
           "format": 1
         }
       ],
@@ -303,18 +271,18 @@
       }
     },
     {
-      "id": 7,
+      "id": 5,
       "type": "stat",
-      "title": "④ MongoDB – tin trong cửa sổ",
-      "description": "Tổng tin trong các cửa sổ 5 phút (theo tỉnh) mà province_windows đã cập nhật vào MongoDB.",
+      "title": "④ MongoDB – jobs in windows",
+      "description": "Jobs counted in the 5-minute windows (per province) that province_windows upserted into MongoDB.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
       },
       "gridPos": {
-        "x": 16,
+        "x": 15,
         "y": 3,
-        "w": 4,
+        "w": 5,
         "h": 6
       },
       "targets": [
@@ -324,7 +292,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT coalesce(sum(w.postings), 0) AS tin \nFROM (SELECT location_code, postings, to_unixtime(with_timezone(window_start, 'UTC')) AS e\n      FROM mongodb.joblens.province_windows) w\nWHERE $__unixEpochFilter(w.e)",
+          "rawSQL": "SELECT coalesce(sum(w.postings), 0) AS jobs \nFROM (SELECT location_code, postings, to_unixtime(with_timezone(window_start, 'UTC')) AS e\n      FROM mongodb.joblens.province_windows) w\nWHERE $__unixEpochFilter(w.e)",
           "format": 1
         }
       ],
@@ -368,10 +336,10 @@
       }
     },
     {
-      "id": 8,
+      "id": 6,
       "type": "stat",
-      "title": "⑤ Cảnh báo việc làm đã gửi",
-      "description": "Số cảnh báo job_alerts ghi ra alerts.job_match.v1 (bản sao trong MongoDB job_alerts).",
+      "title": "⑤ Job alerts sent",
+      "description": "Alerts job_alerts wrote to alerts.job_match.v1 (copy in MongoDB job_alerts).",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -389,7 +357,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) AS canh_bao \nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)",
+          "rawSQL": "SELECT count(*) AS alerts \nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)",
           "format": 1
         }
       ],
@@ -433,10 +401,10 @@
       }
     },
     {
-      "id": 9,
+      "id": 7,
       "type": "stat",
-      "title": "Tin → bronze: trễ trung bình",
-      "description": "ingest_ts − crawl_ts: từ lúc tin được gửi vào Kafka tới lúc nằm trong bảng Iceberg. Chỉ tiêu ≤ 2 phút.",
+      "title": "Kafka → bronze delay (avg)",
+      "description": "ingest_ts − crawl_ts: from the moment a job is sent to Kafka until it is in the Iceberg table. Target ≤ 2 min.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -454,7 +422,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT avg(e - c) AS tre \nFROM (SELECT to_unixtime(with_timezone(ingest_ts, 'UTC')) AS e,\n             to_unixtime(with_timezone(crawl_ts, 'UTC')) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e) AND c > 0",
+          "rawSQL": "SELECT avg(e - c) AS delay \nFROM (SELECT to_unixtime(with_timezone(ingest_ts, 'UTC')) AS e,\n             to_unixtime(with_timezone(crawl_ts, 'UTC')) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e) AND c > 0",
           "format": 1
         }
       ],
@@ -499,10 +467,10 @@
       }
     },
     {
-      "id": 10,
+      "id": 8,
       "type": "stat",
-      "title": "Micro-batch bronze_jobs",
-      "description": "Thời gian xử lý một micro-batch (metric latency của Spark). Chu kỳ trigger là 10 giây.",
+      "title": "Micro-batch time (bronze_jobs)",
+      "description": "Time to process one micro-batch (Spark latency metric). The trigger interval is 10 s.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -565,10 +533,10 @@
       }
     },
     {
-      "id": 11,
+      "id": 9,
       "type": "stat",
-      "title": "Cảnh báo: trễ trung vị",
-      "description": "matched_ts − job_crawl_ts. Yêu cầu của app: ≤ 5 phút.",
+      "title": "Alert delay (median)",
+      "description": "matched_ts − job_crawl_ts. App requirement: ≤ 5 min.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -586,7 +554,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT approx_percentile(delay_s, 0.5) AS tre \nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)",
+          "rawSQL": "SELECT approx_percentile(delay_s, 0.5) AS delay \nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)",
           "format": 1
         }
       ],
@@ -631,10 +599,10 @@
       }
     },
     {
-      "id": 12,
+      "id": 10,
       "type": "stat",
-      "title": "Dòng trùng trong bronze",
-      "description": "Exactly-once: mỗi message Kafka (topic, partition, offset) đúng một dòng trong bronze – kể cả khi giết driver giữa chừng (demo-live.sh kill / resume). 3 giờ gần nhất.",
+      "title": "Duplicates in bronze",
+      "description": "Exactly-once: each Kafka message (topic, partition, offset) is exactly one bronze row – even after killing the driver mid-stream (demo-live.sh kill / resume). Last 3 hours.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -652,7 +620,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) - count(DISTINCT concat(kafka_topic, ':', CAST(kafka_partition AS varchar), ':',\n                                        CAST(kafka_offset AS varchar))) AS trung\nFROM iceberg.bronze.jobs_raw WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR",
+          "rawSQL": "SELECT count(*) - count(DISTINCT concat(kafka_topic, ':', CAST(kafka_partition AS varchar), ':',\n                                        CAST(kafka_offset AS varchar))) AS duplicates\nFROM iceberg.bronze.jobs_raw WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR",
           "format": 1
         }
       ],
@@ -696,10 +664,10 @@
       }
     },
     {
-      "id": 13,
+      "id": 11,
       "type": "stat",
-      "title": "Tổng dòng trong bronze",
-      "description": "Toàn bảng (lô lịch sử Tinix + mọi lần replay luồng).",
+      "title": "Total rows in bronze",
+      "description": "Whole table (Tinix history batch load + every streaming replay).",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -717,7 +685,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) AS dong FROM iceberg.bronze.jobs_raw",
+          "rawSQL": "SELECT count(*) AS total_rows FROM iceberg.bronze.jobs_raw",
           "format": 1
         }
       ],
@@ -761,10 +729,10 @@
       }
     },
     {
-      "id": 14,
+      "id": 12,
       "type": "timeseries",
-      "title": "Tin mỗi giây: Kafka nhận, Spark đọc, cảnh báo gửi",
-      "description": "Kafka: tốc độ tăng offset (1 phút). Spark: inputRate của query bronze_jobs mỗi micro-batch.",
+      "title": "Messages per second: Kafka in, Spark read, alerts out",
+      "description": "Kafka: offset growth rate (1 min). Spark: inputRate of the bronze_jobs query per micro-batch.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -783,7 +751,7 @@
             "uid": "prometheus"
           },
           "expr": "sum(rate(kafka_topic_partition_current_offset{topic=~\"jobs\\\\.raw\\\\..*\"}[1m]))",
-          "legendFormat": "Kafka nhận",
+          "legendFormat": "Kafka in",
           "range": true
         },
         {
@@ -793,7 +761,7 @@
             "uid": "prometheus"
           },
           "expr": "max(metrics_joblens_driver_spark_streaming_bronze_jobs_inputRate_total_Value)",
-          "legendFormat": "Spark bronze_jobs đọc",
+          "legendFormat": "Spark bronze_jobs read",
           "range": true
         },
         {
@@ -803,7 +771,7 @@
             "uid": "prometheus"
           },
           "expr": "sum(rate(kafka_topic_partition_current_offset{topic=\"alerts.job_match.v1\"}[1m]))",
-          "legendFormat": "Cảnh báo gửi",
+          "legendFormat": "Alerts out",
           "range": true
         }
       ],
@@ -829,7 +797,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Kafka nhận"
+              "options": "Kafka in"
             },
             "properties": [
               {
@@ -844,7 +812,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Spark bronze_jobs đọc"
+              "options": "Spark bronze_jobs read"
             },
             "properties": [
               {
@@ -859,7 +827,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Cảnh báo gửi"
+              "options": "Alerts out"
             },
             "properties": [
               {
@@ -886,10 +854,10 @@
       }
     },
     {
-      "id": 15,
+      "id": 13,
       "type": "bargauge",
-      "title": "Tin mới theo tỉnh – cửa sổ streaming trong MongoDB",
-      "description": "Spark: withWatermark + groupBy(window 5 phút, tỉnh) → upsert MongoDB province_windows.",
+      "title": "New jobs by province – streaming windows in MongoDB",
+      "description": "Spark: withWatermark + groupBy(5-minute window, province) → upsert into MongoDB province_windows.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -907,7 +875,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT d.name AS tinh, sum(w.postings) AS tin\nFROM (SELECT location_code, postings, to_unixtime(with_timezone(window_start, 'UTC')) AS e\n      FROM mongodb.joblens.province_windows) w\nJOIN iceberg.gold.dim_location d ON d.location_code = w.location_code\nWHERE $__unixEpochFilter(w.e)\nGROUP BY d.name ORDER BY tin DESC LIMIT 10",
+          "rawSQL": "SELECT d.name AS province, sum(w.postings) AS jobs\nFROM (SELECT location_code, postings, to_unixtime(with_timezone(window_start, 'UTC')) AS e\n      FROM mongodb.joblens.province_windows) w\nJOIN iceberg.gold.dim_location d ON d.location_code = w.location_code\nWHERE $__unixEpochFilter(w.e)\nGROUP BY d.name ORDER BY jobs DESC LIMIT 10",
           "format": 1
         }
       ],
@@ -919,7 +887,7 @@
             "mode": "fixed",
             "fixedColor": "#E0752D"
           },
-          "noValue": "Chưa có dữ liệu"
+          "noValue": "No data yet"
         },
         "overrides": []
       },
@@ -945,9 +913,9 @@
       }
     },
     {
-      "id": 16,
+      "id": 14,
       "type": "table",
-      "title": "Tin mới nhất vừa vào Iceberg bronze",
+      "title": "Latest jobs landed in Iceberg bronze",
       "description": "",
       "datasource": {
         "type": "trino-datasource",
@@ -966,13 +934,13 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS \"giây trước\",\n       json_extract_scalar(payload_json, '$.title') AS \"tin tuyển dụng\",\n       json_extract_scalar(payload_json, '$.locations[0]') AS \"địa điểm\",\n       json_extract_scalar(payload_json, '$.salary_text') AS \"lương\"\n\nFROM (SELECT to_unixtime(with_timezone(ingest_ts, 'UTC')) AS e,\n             to_unixtime(with_timezone(crawl_ts, 'UTC')) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
+          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS \"seconds ago\",\n       json_extract_scalar(payload_json, '$.title') AS \"job title\",\n       json_extract_scalar(payload_json, '$.locations[0]') AS \"location\",\n       json_extract_scalar(payload_json, '$.salary_text') AS \"salary\"\n\nFROM (SELECT to_unixtime(with_timezone(ingest_ts, 'UTC')) AS e,\n             to_unixtime(with_timezone(crawl_ts, 'UTC')) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > CAST(current_timestamp AT TIME ZONE 'UTC' AS timestamp(6)) - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
           "format": 1
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "Chưa có dữ liệu",
+          "noValue": "No data yet",
           "custom": {
             "align": "auto",
             "cellOptions": {
@@ -984,19 +952,19 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "giây trước"
+              "options": "seconds ago"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 90
+                "value": 100
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "lương"
+              "options": "salary"
             },
             "properties": [
               {
@@ -1008,7 +976,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "địa điểm"
+              "options": "location"
             },
             "properties": [
               {
@@ -1028,9 +996,9 @@
       }
     },
     {
-      "id": 17,
+      "id": 15,
       "type": "table",
-      "title": "Cảnh báo việc làm vừa gửi (tin mới × đăng ký)",
+      "title": "Job alerts just sent (new job × subscription)",
       "description": "",
       "datasource": {
         "type": "trino-datasource",
@@ -1049,13 +1017,13 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS \"giây trước\",\n       subscription_id AS \"đăng ký\", title AS \"tin khớp\", matched_on AS \"khớp theo\", delay_s AS \"trễ (s)\"\n\nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
+          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS \"seconds ago\",\n       subscription_id AS \"subscription\", title AS \"matched job\", matched_on AS \"matched on\", delay_s AS \"delay (s)\"\n\nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
           "format": 1
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "Chưa có dữ liệu",
+          "noValue": "No data yet",
           "custom": {
             "align": "auto",
             "cellOptions": {
@@ -1067,48 +1035,48 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "giây trước"
+              "options": "seconds ago"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 90
+                "value": 100
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "trễ (s)"
+              "options": "delay (s)"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 70
+                "value": 80
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "đăng ký"
+              "options": "subscription"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 150
+                "value": 160
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "khớp theo"
+              "options": "matched on"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 110
+                "value": 120
               }
             ]
           }
@@ -1123,10 +1091,10 @@
       }
     },
     {
-      "id": 18,
+      "id": 16,
       "type": "timeseries",
-      "title": "Thời gian xử lý micro-batch theo truy vấn",
-      "description": "Batch lâu hơn chu kỳ trigger (10 s) nghĩa là luồng đang tụt lại.",
+      "title": "Micro-batch processing time per query",
+      "description": "A batch slower than the trigger interval (10 s) means the stream is falling behind.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

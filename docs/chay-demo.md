@@ -12,7 +12,9 @@ Hai dashboard Grafana làm "màn hình chính":
 | Dashboard | Địa chỉ | Dùng để |
 |---|---|---|
 | **JobLens – Live** | http://localhost:3000/d/joblens-live | Lúc giảng viên yêu cầu bật luồng: đường ống Kafka → Spark → Iceberg / MongoDB / cảnh báo, ô xám chuyển màu khi dữ liệu chạy qua; tin thật và cảnh báo thật hiện ra |
-| **JobLens – Yêu cầu môn học** | http://localhost:3000/d/joblens-yeu-cau (trang chủ Grafana) | Đi lần lượt 7 nhóm yêu cầu; ô số đọc trực tiếp Iceberg/MongoDB/Prometheus, ô chữ ghi số đo đã chốt trong `benchmarks/` |
+| **JobLens – Course requirements** | http://localhost:3000/d/joblens-yeu-cau (trang chủ Grafana) | Đi lần lượt 7 nhóm yêu cầu; ô số đọc trực tiếp Iceberg/MongoDB/Prometheus, ô chữ ghi số đo đã chốt trong `benchmarks/` |
+
+Chữ trên hai dashboard viết bằng tiếng Anh (theo yêu cầu của nhóm cho buổi trình bày); tài liệu này vẫn tiếng Việt.
 
 Quy ước: **T1–T3** = tab Ubuntu trong Windows Terminal; mỗi tab mới chạy trước
 `cd ~/joblens/Big-Data-Storage-and-Processing-joblens`. ✅ = dấu hiệu đúng. Không chiếu mật khẩu lên màn hình.
@@ -25,7 +27,7 @@ Quy ước: **T1–T3** = tab Ubuntu trong Windows Terminal; mỗi tab mới ch�
 | 3 | Người xem tự đặt cảnh báo việc làm | 6–8 |
 | 4 | Tăng tốc độ gửi | 8–9 |
 | 5 | Giết job giữa chừng – exactly-once | 9–11 |
-| 6 | Đi qua dashboard Yêu cầu môn học | 11–14 |
+| 6 | Đi qua dashboard Course requirements | 11–14 |
 | 7 | Tắt luồng, hỏi đáp | 14–15 |
 
 ---
@@ -52,7 +54,7 @@ Quy ước: **T1–T3** = tab Ubuntu trong Windows Terminal; mỗi tab mới ch�
    dashboard Live, thấy các ô ①–⑤ chuyển màu, rồi `bash scripts/demo-live.sh stop`. Đợi 1 phút cho pod tắt hẳn
    (`bash scripts/demo-live.sh status` ✅ ba dòng job trống).
 5. Tab trình duyệt theo thứ tự: (1) sơ đồ kiến trúc `docs/kien-truc.md` trên GitHub, (2) **JobLens – Live** đặt
-   **Last 15 minutes**, (3) **JobLens – Yêu cầu môn học**, (4) Kafka UI http://localhost:8081, (5) Airflow
+   **Last 15 minutes**, (3) **JobLens – Course requirements**, (4) Kafka UI http://localhost:8081, (5) Airflow
    http://localhost:8082 (đã đăng nhập). Ẩn menu Grafana khi chiếu: thêm `?kiosk` vào cuối địa chỉ (Esc để thoát).
 6. Phóng to chữ terminal và trình duyệt (`Ctrl` + `+`). Có sẵn video dự phòng.
 
@@ -81,17 +83,17 @@ Sau ~30 giây, đọc từ trái sang phải:
 
 | Ô | Nói |
 |---|---|
-| ① Kafka – tin nhận mỗi giây | "Tin tuyển dụng 2026 được gửi vào topic `jobs.raw.tinix.v1`, ~50 tin/giây." |
-| ② Spark Streaming 3 / 3 | "Ba truy vấn Structured Streaming đọc cùng topic, mỗi micro-batch 10 giây." |
-| ③ Iceberg bronze | "Bronze lưu nguyên trạng, exactly-once: offset nằm trong checkpoint, mỗi batch ghi Iceberg đúng một lần." |
-| ④ MongoDB | "Đếm theo cửa sổ 5 phút × tỉnh, có watermark 10 phút cho tin trễ – state trong Spark, kết quả upsert MongoDB." |
-| ⑤ Cảnh báo | "Ghép tin mới với đăng ký của người dùng – stream × bảng đăng ký (broadcast) – ra topic cho app gửi thông báo." |
-| Tin → bronze: trễ trung bình | Từ lúc tin vào Kafka tới lúc nằm trong bảng Iceberg (chỉ tiêu ≤ 2 phút; thường ~10–20 s) |
-| Micro-batch bronze_jobs | Thời gian xử lý một batch – nhỏ hơn nhiều so với chu kỳ 10 s nên luồng theo kịp |
-| Dòng trùng trong bronze | 0 – để dành cho phần 5 |
+| ① Kafka (msg/s) | "Tin tuyển dụng 2026 được gửi vào topic `jobs.raw.tinix.v1`, ~50 tin/giây." |
+| ② Spark Structured Streaming 3 / 3 queries | "Ba truy vấn Structured Streaming đọc cùng topic, mỗi micro-batch 10 giây." |
+| ③ Iceberg bronze – new rows | "Bronze lưu nguyên trạng, exactly-once: offset nằm trong checkpoint, mỗi batch ghi Iceberg đúng một lần." |
+| ④ MongoDB – jobs in windows | "Đếm theo cửa sổ 5 phút × tỉnh, có watermark 10 phút cho tin trễ – state trong Spark, kết quả upsert MongoDB." |
+| ⑤ Job alerts sent | "Ghép tin mới với đăng ký của người dùng – stream × bảng đăng ký (broadcast) – ra topic cho app gửi thông báo." |
+| Kafka → bronze delay (avg) | Từ lúc tin vào Kafka tới lúc nằm trong bảng Iceberg (chỉ tiêu ≤ 2 phút; thường ~10–20 s) |
+| Micro-batch time (bronze_jobs) | Thời gian xử lý một batch – nhỏ hơn nhiều so với chu kỳ 10 s nên luồng theo kịp |
+| Duplicates in bronze | 0 – để dành cho phần 5 |
 
 Rồi chỉ xuống: **biểu đồ** Kafka nhận và Spark đọc chạy sát nhau; **thanh theo tỉnh** TP.HCM, Hà Nội dẫn đầu;
-bảng **tin mới nhất** – tin thật vừa vào bronze vài giây trước; bảng **cảnh báo** – đăng ký nào khớp tin nào, trễ bao
+bảng **Latest jobs landed in Iceberg bronze** – tin thật vừa vào bronze vài giây trước; bảng **Job alerts just sent** – đăng ký nào khớp tin nào, trễ bao
 nhiêu giây.
 
 Muốn cho xem chính message trong Kafka: tab Kafka UI → topic `jobs.raw.tinix.v1` → **Messages**.
@@ -107,7 +109,7 @@ bash scripts/demo-job-alerts.sh add "kế toán" "Đà Nẵng" 10
 ```
 
 ✅ `Đăng ký nguoi-xem-HHMMSS: từ khóa 'kế toán' · Thành phố Đà Nẵng · lương ≥ 10 triệu`. Bỏ điều kiện nào thì để
-`""`. Sau 1–2 micro-batch, bảng **Cảnh báo việc làm vừa gửi** có dòng `nguoi-xem-…` với cột *khớp theo*.
+`""`. Sau 1–2 micro-batch, bảng **Job alerts just sent** có dòng `nguoi-xem-…` với cột *matched on*.
 
 > "Đăng ký nằm trên một topic Kafka compacted; job đọc lại nó mỗi micro-batch nên đăng ký mới có hiệu lực ngay, không
 > phải khởi động lại. Mỗi cảnh báo có `match_id` cố định – gửi lặp sau sự cố thì app bỏ được."
@@ -122,7 +124,7 @@ bash scripts/demo-job-alerts.sh add "kế toán" "Đà Nẵng" 10
 bash scripts/demo-live.sh rate 200
 ```
 
-Sau ~20–30 giây: ô ① lên ~200 tin/s, đường Spark đọc lên theo; *Micro-batch bronze_jobs* tăng nhưng vẫn dưới chu kỳ
+Sau ~20–30 giây: ô ① lên ~200 tin/s, đường Spark đọc lên theo; *Micro-batch time* tăng nhưng vẫn dưới chu kỳ
 10 s. (Đo 16/12: trễ p95 của luồng 19–22 s ở 50, 200 và 400 tin/s – không tăng theo tốc độ.) Lần gửi mới bắt đầu lại
 từ đầu danh sách tin 2026, nên bảng tin mới có thể lặp tiêu đề đã thấy.
 
@@ -142,14 +144,14 @@ bash scripts/demo-live.sh resume
 ```
 
 ✅ `bronze_jobs Running`. Sau ~30–60 giây ③ tăng vọt (đọc phần dồn lại từ offset trong checkpoint) rồi về nhịp;
-**Dòng trùng trong bronze vẫn 0**.
+**Duplicates in bronze vẫn 0**.
 
 > "Thử trên cụm với 3.000 tin: giết driver, sập đúng sau lúc ghi Iceberg trước lúc ghi checkpoint, tắt cả node Kafka
-> 66 giây – cả ba lần bronze nhận đủ 3.000, 0 trùng." (dashboard Yêu cầu, hàng ④)
+> 66 giây – cả ba lần bronze nhận đủ 3.000, 0 trùng." (dashboard Course requirements, hàng ④)
 
 ---
 
-## 6. Dashboard Yêu cầu môn học (phút 11–14) – tab 3
+## 6. Dashboard Course requirements (phút 11–14) – tab 3
 
 Luồng vẫn chạy nền. Cuộn từ trên xuống, mỗi hàng một câu:
 

@@ -69,11 +69,20 @@ start)
     [ -z "$(running "$j")" ] || { echo "$j đang chạy ($(running "$j")) – chạy 'bash scripts/demo-live.sh stop' trước."; exit 1; }
   done
   STAMP="$(date +%Y%m%d%H%M%S)"
-  echo "==> Bật 3 truy vấn streaming (local mode, mỗi job một pod)"
+  # Nạp image một lần trước: 16/12 ba submit.sh song song cùng nạp image mới vào k3d và đụng nhau ở container
+  # k3d-joblens-tools ("Conflict … already in use") – job thứ hai không lên. Sau bước này submit.sh thấy image có
+  # sẵn trên mọi node và bỏ qua bước nạp.
+  echo "==> Kiểm tra image Spark (build/nạp nếu mã đã đổi, ~2 phút)"
+  docker rm -f k3d-joblens-tools >/dev/null 2>&1 || true
+  load_env
+  spark_image >/dev/null
+  echo "==> Bật 3 truy vấn streaming (local mode, mỗi job một pod, lần lượt)"
   start_job bronze_jobs --trigger "10 seconds"
+  wait_running bronze_jobs
   start_job stream_province_windows --checkpoint "province_windows_demo_${STAMP}"
+  wait_running stream_province_windows
   start_job stream_job_alerts --checkpoint "job_alerts_demo_${STAMP}"
-  for j in "${JOBS[@]}"; do wait_running "$j"; done
+  wait_running stream_job_alerts
   echo "==> Chờ 30 giây cho Spark khởi tạo truy vấn rồi mới gửi tin"
   sleep 30
   start_replay "$RATE"

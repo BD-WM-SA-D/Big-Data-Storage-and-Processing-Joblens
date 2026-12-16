@@ -1,7 +1,7 @@
 {
   "uid": "joblens-yeu-cau",
-  "title": "JobLens – Yêu cầu môn học",
-  "description": "Bản đồ yêu cầu IT4931 → bằng chứng chạy trên cụm",
+  "title": "JobLens – Course requirements",
+  "description": "IT4931 requirements → evidence running on the cluster",
   "tags": [
     "joblens",
     "it4931"
@@ -44,20 +44,9 @@
       "tooltip": ""
     },
     {
-      "title": "Streaming (giám sát)",
+      "title": "Streaming monitoring",
       "type": "link",
       "url": "/d/joblens-streaming",
-      "icon": "dashboard",
-      "targetBlank": false,
-      "keepTime": false,
-      "asDropdown": false,
-      "includeVars": false,
-      "tooltip": ""
-    },
-    {
-      "title": "Demo cũ",
-      "type": "link",
-      "url": "/d/joblens-demo",
       "icon": "dashboard",
       "targetBlank": false,
       "keepTime": false,
@@ -80,13 +69,13 @@
       "transparent": true,
       "options": {
         "mode": "markdown",
-        "content": "### Bản đồ yêu cầu IT4931 → bằng chứng chạy trên cụm\nMỗi hàng dưới đây là một nhóm yêu cầu của môn học. Ô có số đọc **trực tiếp** từ Iceberg (Trino), MongoDB và Prometheus;\nô chữ ghi số đo đã chốt trong `benchmarks/` của repo. Luồng thời gian thực: dashboard **JobLens – Live** (link góc phải trên)."
+        "content": "### IT4931 course requirements → evidence running on the cluster\nEach row below is one group of course requirements. Number boxes are read **live** from Iceberg (via Trino), MongoDB and\nPrometheus; text boxes quote results already measured and recorded in the repo's `benchmarks/`. Real-time streaming:\nthe **JobLens – Live** dashboard (link at the top right)."
       }
     },
     {
       "id": 2,
       "type": "row",
-      "title": "① Công nghệ bắt buộc: Spark · lưu trữ phân tán · Kafka · NoSQL · Kubernetes",
+      "title": "① Required technologies: Spark · distributed storage · Kafka · NoSQL · Kubernetes",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -99,8 +88,8 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Iceberg bronze – dòng thô",
-      "description": "Bảng Iceberg trên SeaweedFS (S3), catalog Lakekeeper.",
+      "title": "Iceberg bronze – raw rows",
+      "description": "Iceberg table on SeaweedFS (S3 API), Lakekeeper REST catalog.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -118,7 +107,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) FROM iceberg.bronze.jobs_raw",
+          "rawSQL": "SELECT count(*) AS rows FROM iceberg.bronze.jobs_raw",
           "format": 1
         }
       ],
@@ -164,8 +153,8 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "Iceberg silver – tin đã chuẩn hóa",
-      "description": "Một dòng một tin (Spark MERGE INTO theo job_uid).",
+      "title": "Iceberg silver – clean jobs",
+      "description": "One row per job (Spark MERGE INTO on job_uid).",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -183,7 +172,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) FROM iceberg.silver.job_postings WHERE source <> 'synthetic'",
+          "rawSQL": "SELECT count(*) AS jobs FROM iceberg.silver.job_postings WHERE source <> 'synthetic'",
           "format": 1
         }
       ],
@@ -229,8 +218,8 @@
     {
       "id": 5,
       "type": "stat",
-      "title": "Kafka – topic đang có dữ liệu",
-      "description": "Strimzi Kafka (KRaft), topic khai báo bằng KafkaTopic CRD.",
+      "title": "Kafka – topics with data",
+      "description": "Strimzi Kafka (KRaft); topics declared as KafkaTopic resources.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -249,7 +238,7 @@
             "uid": "prometheus"
           },
           "expr": "count(sum by (topic) (kafka_topic_partition_current_offset{topic!~\"__.*\"}) > 0) or vector(0)",
-          "legendFormat": "topic",
+          "legendFormat": "topics",
           "range": false,
           "instant": true
         }
@@ -296,8 +285,8 @@
     {
       "id": 6,
       "type": "stat",
-      "title": "MongoDB – document phục vụ",
-      "description": "Kết quả streaming (province_windows) và Spark (analytics_*) – đọc nhanh cho dashboard.",
+      "title": "MongoDB – serving documents",
+      "description": "Streaming results (province_windows) and Spark results (analytics_*), served fast to dashboards.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -361,8 +350,8 @@
     {
       "id": 7,
       "type": "stat",
-      "title": "Kubernetes – pod đang chạy",
-      "description": "k3d 3 node; Kafka, Spark, Trino, Airflow, MongoDB… đều là pod.",
+      "title": "Kubernetes – running pods",
+      "description": "k3d with 3 nodes; Kafka, Spark, Trino, Airflow, MongoDB… all run as pods.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -381,7 +370,7 @@
             "uid": "prometheus"
           },
           "expr": "sum(kube_pod_status_phase{phase=\"Running\"})",
-          "legendFormat": "pod",
+          "legendFormat": "pods",
           "range": false,
           "instant": true
         }
@@ -428,8 +417,8 @@
     {
       "id": 8,
       "type": "stat",
-      "title": "Snapshot Iceberg của silver",
-      "description": "Mỗi lần ghi là một snapshot – time travel, rollback.",
+      "title": "Iceberg snapshots of silver",
+      "description": "Every write is a snapshot – time travel and rollback.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -447,7 +436,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) FROM iceberg.silver.\"job_postings$snapshots\"",
+          "rawSQL": "SELECT count(*) AS snapshots FROM iceberg.silver.\"job_postings$snapshots\"",
           "format": 1
         }
       ],
@@ -498,22 +487,22 @@
         "x": 0,
         "y": 8,
         "w": 24,
-        "h": 4
+        "h": 5
       },
       "transparent": false,
       "options": {
         "mode": "markdown",
-        "content": "| Yêu cầu | Thành phần | Vì sao |\n|---|---|---|\n| Xử lý: Spark | Spark 4.1.3 (PySpark): Structured Streaming, batch MERGE, MLlib, GraphFrames | – |\n| Lưu trữ phân tán | SeaweedFS (S3) + Apache Iceberg (bronze / silver / gold) | ACID, time travel, schema evolution trên object storage |\n| Hàng đợi | Kafka (Strimzi, KRaft) | replay được – nền của kiến trúc Kappa |\n| NoSQL | MongoDB 8.0 | đọc kết quả tính sẵn p50 2,6–4,6 ms so với 4,7–5,6 s khi tính lại từ silver (benchmarks/serving_stores.md) |\n| Triển khai | Kubernetes (k3d 3 node), Helm, manifest trong `deploy/` | – |"
+        "content": "| Requirement | Component | Why |\n|---|---|---|\n| Processing: Spark | Spark 4.1.3 (PySpark): Structured Streaming, batch MERGE, MLlib, GraphFrames | – |\n| Distributed storage | SeaweedFS (S3 API) + Apache Iceberg (bronze / silver / gold) | ACID, time travel, schema evolution on object storage |\n| Message queue | Kafka (Strimzi, KRaft) | Replayable log – the basis of the Kappa architecture |\n| NoSQL | MongoDB 8.0 | Reading precomputed results: p50 2.6–4.6 ms vs 4.7–5.6 s recomputing from silver (benchmarks/serving_stores.md) |\n| Deployment | Kubernetes (k3d, 3 nodes), Helm, manifests in `deploy/` | – |"
       }
     },
     {
       "id": 10,
       "type": "row",
-      "title": "② Lưu trữ phân tán: Iceberg trên S3 – snapshot, time travel, bố cục file",
+      "title": "② Distributed storage: Iceberg on S3 – snapshots, time travel, file layout",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 13,
         "w": 24,
         "h": 1
       },
@@ -522,7 +511,7 @@
     {
       "id": 11,
       "type": "table",
-      "title": "Lịch sử snapshot Iceberg – silver.job_postings",
+      "title": "Iceberg snapshot history – silver.job_postings",
       "description": "",
       "datasource": {
         "type": "trino-datasource",
@@ -530,7 +519,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 14,
         "w": 12,
         "h": 8
       },
@@ -541,31 +530,42 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT committed_at AS thoi_diem, operation AS thao_tac,\n       element_at(summary, 'added-records') AS them, element_at(summary, 'total-records') AS tong\nFROM iceberg.silver.\"job_postings$snapshots\"\nORDER BY committed_at DESC",
+          "rawSQL": "SELECT committed_at AS \"committed at\", operation,\n       element_at(summary, 'added-records') AS \"added rows\", element_at(summary, 'total-records') AS \"total rows\"\nFROM iceberg.silver.\"job_postings$snapshots\" ORDER BY committed_at DESC",
           "format": 1
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "noValue": "No data yet",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
         "overrides": []
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       }
     },
     {
       "id": 12,
       "type": "table",
-      "title": "Sức khỏe bảng Iceberg: số file và kích thước trung bình",
-      "description": "Trước/sau task iceberg_maintenance: số file giảm, kích thước trung bình tăng",
+      "title": "Iceberg table health: data files and average size",
+      "description": "",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
       },
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 14,
         "w": 12,
         "h": 5
       },
@@ -576,16 +576,28 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT 'bronze.jobs_raw' AS bang, count(*) AS so_file, round(avg(file_size_in_bytes) / 1024.0, 1) AS kb_trung_binh, sum(record_count) AS so_dong FROM iceberg.bronze.\"jobs_raw$files\"\nUNION ALL\nSELECT 'silver.job_postings', count(*), round(avg(file_size_in_bytes) / 1024.0, 1), sum(record_count) FROM iceberg.silver.\"job_postings$files\"\nUNION ALL\nSELECT 'silver.job_postings_snapshot', count(*), round(avg(file_size_in_bytes) / 1024.0, 1), sum(record_count) FROM iceberg.silver.\"job_postings_snapshot$files\"",
+          "rawSQL": "SELECT 'bronze.jobs_raw' AS \"table\", count(*) AS files, round(avg(file_size_in_bytes) / 1048576.0, 2) AS \"avg MB\",\n       sum(record_count) AS rows FROM iceberg.bronze.\"jobs_raw$files\"\nUNION ALL\nSELECT 'silver.job_postings', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings$files\"\nUNION ALL\nSELECT 'silver.job_postings_snapshot', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings_snapshot$files\"",
           "format": 1
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "noValue": "No data yet",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
         "overrides": []
       },
       "options": {
-        "showHeader": true
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       }
     },
     {
@@ -594,36 +606,41 @@
       "title": "",
       "gridPos": {
         "x": 12,
-        "y": 18,
+        "y": 19,
         "w": 12,
         "h": 3
       },
       "transparent": false,
       "options": {
         "mode": "markdown",
-        "content": "**Đo được:** compaction gộp 13 → 8 file, số dòng không đổi · gold dbt *incremental* 2,8 s so với full-refresh 5,6 s (lượt không có dữ liệu mới) ·\nxóa nhầm nửa bảng gold rồi `rollback_to_snapshot` về đủ 21.939 dòng trong 1,9 s."
+        "content": "**Measured:** compaction merged 13 → 8 files with the row count unchanged · incremental dbt gold 2.8 s vs full refresh\n5.6 s (run with no new data) · deleted half of a gold table by mistake, then `rollback_to_snapshot` back to all 21,939\nrows in 1.9 s."
       }
     },
     {
       "id": 14,
       "type": "row",
-      "title": "③ Kỹ năng Spark 1–4: tổng hợp phức tạp · biến đổi nhiều giai đoạn + UDF · join · tối ưu",
+      "title": "③ Spark skills 1–4: complex aggregation · multi-stage transforms + UDF · joins · optimization",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 22,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
+      "id": 15,
       "type": "barchart",
-      "title": "Lương theo tỉnh: trung vị vs trung bình cắt 10% (Spark, triệu VND)",
-      "description": "Window function + pandas UDF tổng hợp (trung bình cắt 10%) – analytics_spark.py → MongoDB.",
+      "title": "Salary by province: median vs 10% trimmed mean (Spark, million VND)",
+      "description": "Window functions + a pandas UDF aggregate (10% trimmed mean) in analytics_spark.py → MongoDB.",
+      "datasource": {
+        "type": "trino-datasource",
+        "uid": "trino"
+      },
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 23,
         "w": 12,
         "h": 9
       },
@@ -634,22 +651,61 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT name AS tinh_thanh, median_salary_vnd / 1e6 AS trung_vi, trimmed_mean_salary_vnd / 1e6 AS tb_cat_10\nFROM mongodb.joblens.analytics_salary_by_province ORDER BY postings DESC LIMIT 10",
+          "rawSQL": "SELECT name AS province, round(median_salary_vnd / 1e6, 1) AS median,\n       round(trimmed_mean_salary_vnd / 1e6, 1) AS \"trimmed mean\"\nFROM mongodb.joblens.analytics_salary_by_province ORDER BY postings DESC LIMIT 10",
           "format": 1
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "short",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 0
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "median"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#1F9D74"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "trimmed mean"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8F3BB8"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "orientation": "horizontal",
         "showValue": "auto",
+        "barWidth": 0.75,
+        "groupWidth": 0.75,
+        "xTickLabelRotation": 0,
         "legend": {
           "showLegend": true,
           "displayMode": "list",
@@ -659,19 +715,20 @@
           "mode": "multi",
           "sort": "none"
         }
-      },
-      "id": 15,
-      "datasource": {
-        "type": "trino-datasource",
-        "uid": "trino"
       }
     },
     {
+      "id": 16,
       "type": "table",
-      "title": "Pivot vùng × cấp bậc (Spark pivot → MongoDB)",
+      "title": "Pivot: region × level, jobs (Spark pivot → MongoDB)",
+      "description": "",
+      "datasource": {
+        "type": "trino-datasource",
+        "uid": "trino"
+      },
       "gridPos": {
         "x": 12,
-        "y": 22,
+        "y": 23,
         "w": 12,
         "h": 5
       },
@@ -682,21 +739,28 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT region AS vung, intern, junior, mid, senior, lead, manager\nFROM mongodb.joblens.analytics_level_region_pivot ORDER BY region",
+          "rawSQL": "SELECT region, intern, junior, mid, senior, lead, manager\nFROM mongodb.joblens.analytics_level_region_pivot ORDER BY region",
           "format": 1
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "noValue": "No data yet",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
         "overrides": []
       },
       "options": {
-        "showHeader": true
-      },
-      "id": 16,
-      "datasource": {
-        "type": "trino-datasource",
-        "uid": "trino"
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       }
     },
     {
@@ -705,23 +769,28 @@
       "title": "",
       "gridPos": {
         "x": 12,
-        "y": 27,
+        "y": 28,
         "w": 12,
         "h": 4
       },
       "transparent": false,
       "options": {
         "mode": "markdown",
-        "content": "| Tối ưu đã đo | Trước | Sau |\n|---|---|---|\n| Nhiều join (bench_joins) | sort-merge 2,61 s | broadcast 2,44 s → AQE 2,01 s → đổi thứ tự join 1,78 s |\n| Bucketing Iceberg (bench_bucketing) | 2 Exchange, shuffle 53,63 MB | 0 Exchange, 0,01 MB – cùng kết quả |"
+        "content": "| Optimization measured | Before | After |\n|---|---|---|\n| Multiple joins (bench_joins) | sort-merge 2.61 s | broadcast 2.44 s → AQE 2.01 s → join reordering 1.78 s |\n| Iceberg bucketing (bench_bucketing) | 2 shuffles, 53.63 MB shuffled | 0 shuffles, 0.01 MB – same result |"
       }
     },
     {
+      "id": 18,
       "type": "table",
-      "title": "Lần chạy spark_analytics gần nhất (MLlib, kế hoạch thực thi)",
-      "description": "plan_checks đọc từ kế hoạch thực thi thật: broadcast join, sort-merge join, partition pruning.",
+      "title": "Latest spark_analytics runs (MLlib model, physical plan checks)",
+      "description": "plan_checks are read from the real physical plan: broadcast join, sort-merge join, partition pruning.",
+      "datasource": {
+        "type": "trino-datasource",
+        "uid": "trino"
+      },
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 32,
         "w": 24,
         "h": 6
       },
@@ -732,44 +801,55 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT run_at AS luc_chay,\n       round(model.test_rmse_million_vnd, 2) AS rmse_mo_hinh_trieu,\n       round(model.baseline_median_rmse_million_vnd, 2) AS rmse_doan_trung_vi_trieu,\n       round(model.test_r2_log, 3) AS r2_log,\n       plan_checks.broadcast_join AS broadcast_join,\n       plan_checks.sort_merge_join AS sort_merge_join,\n       plan_checks.bronze_filter_pushed AS partition_pruning\nFROM mongodb.joblens.analytics_runs WHERE model IS NOT NULL ORDER BY run_at DESC LIMIT 5",
+          "rawSQL": "SELECT run_at AS \"run at\",\n       round(model.test_rmse_million_vnd, 2) AS \"model RMSE (M VND)\",\n       round(model.baseline_median_rmse_million_vnd, 2) AS \"median-guess RMSE (M VND)\",\n       round(model.test_r2_log, 3) AS \"R² (log)\",\n       plan_checks.broadcast_join AS \"broadcast join\",\n       plan_checks.sort_merge_join AS \"sort-merge join\",\n       plan_checks.bronze_filter_pushed AS \"partition pruning\"\nFROM mongodb.joblens.analytics_runs WHERE model IS NOT NULL ORDER BY run_at DESC LIMIT 5",
           "format": 1
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "noValue": "No data yet",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
         "overrides": []
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
-      },
-      "id": 18,
-      "datasource": {
-        "type": "trino-datasource",
-        "uid": "trino"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       }
     },
     {
       "id": 19,
       "type": "row",
-      "title": "④ Spark Structured Streaming: watermark · state · nhiều output mode · exactly-once",
+      "title": "④ Spark Structured Streaming: watermark · state · output modes · exactly-once",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 38,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
+      "id": 20,
       "type": "timeseries",
-      "title": "Tin mới theo tỉnh – cửa sổ 5 phút (streaming có trạng thái → MongoDB)",
-      "description": "stream_province_windows.py: window(crawl_ts, 5 phút) + watermark 10 phút, output mode update, upsert MongoDB. Tên tỉnh lấy từ bảng Iceberg gold.dim_location (join liên nguồn).",
+      "title": "New jobs per province – 5-minute windows (stateful streaming → MongoDB)",
+      "description": "",
+      "datasource": {
+        "type": "trino-datasource",
+        "uid": "trino"
+      },
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 39,
         "w": 14,
         "h": 9
       },
@@ -789,11 +869,21 @@
           "unit": "short",
           "custom": {
             "drawStyle": "bars",
+            "lineWidth": 2,
             "fillOpacity": 70,
+            "gradientMode": "opacity",
+            "lineInterpolation": "smooth",
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0,
+            "axisBorderShow": false,
             "stacking": {
               "mode": "normal",
               "group": "A"
             }
+          },
+          "color": {
+            "mode": "palette-classic"
           }
         },
         "overrides": []
@@ -808,11 +898,6 @@
           "mode": "multi",
           "sort": "desc"
         }
-      },
-      "id": 20,
-      "datasource": {
-        "type": "trino-datasource",
-        "uid": "trino"
       }
     },
     {
@@ -821,24 +906,24 @@
       "title": "",
       "gridPos": {
         "x": 14,
-        "y": 38,
+        "y": 39,
         "w": 10,
         "h": 9
       },
       "transparent": false,
       "options": {
         "mode": "markdown",
-        "content": "**Exactly-once – thử chịu lỗi trên cụm** (3.000 tin replay mỗi lượt)\n\n| Sự cố giữa lúc chạy | Bronze ghi thêm | Trùng |\n|---|---|---|\n| Giết driver | 3.000 / 3.000 | 0 |\n| Sập sau commit, trước checkpoint | 3.000 / 3.000 (1 batch bỏ qua vì đã ghi) | 0 |\n| Tắt node Kafka 66 s | 3.000 / 3.000 | 0 |\n\n**Batch vs streaming** (5.000 tin): trễ p95 của luồng 22,2 / 21,2 / 19,3 s ở 50 / 200 / 400 tin/s;\nlô 31 s. **Cảnh báo việc làm:** 565 cảnh báo, 0 sai hợp đồng, trễ p95 85 s."
+        "content": "**Exactly-once – failure tests on the cluster** (3,000 replayed jobs each)\n\n| Failure during streaming | Extra bronze rows | Duplicates |\n|---|---|---|\n| Driver killed | 3,000 / 3,000 | 0 |\n| Crash after Iceberg commit, before checkpoint | 3,000 / 3,000 (1 batch skipped as already written) | 0 |\n| Kafka node down for 66 s | 3,000 / 3,000 | 0 |\n\n**Batch vs streaming** (5,000 jobs): streaming p95 delay 22.2 / 21.2 / 19.3 s at 50 / 200 / 400 msg/s; batch 31 s.\n**Job alerts:** 565 alerts, 0 contract violations, p95 delay 85 s."
       }
     },
     {
       "id": 22,
       "type": "row",
-      "title": "⑤ Phân tích nâng cao: MLlib · GraphFrames · thống kê",
+      "title": "⑤ Advanced analytics: MLlib · GraphFrames · statistics",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 48,
         "w": 24,
         "h": 1
       },
@@ -847,15 +932,15 @@
     {
       "id": 23,
       "type": "barchart",
-      "title": "GraphFrames – PageRank các tỉnh (đồ thị công ty tuyển chung)",
-      "description": "graph_provinces.py: đỉnh = tỉnh, cạnh = hai tỉnh có ≥ N công ty tuyển ở cả hai. Kết quả: hình sao hai tâm TP.HCM – Hà Nội.",
+      "title": "GraphFrames – PageRank of provinces (shared-hiring graph)",
+      "description": "graph_provinces.py: vertex = province, edge = two provinces with ≥ N companies hiring in both. Result: a two-hub star around Ho Chi Minh City and Hanoi.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
       },
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 49,
         "w": 12,
         "h": 9
       },
@@ -866,7 +951,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT name AS tinh, round(pagerank, 2) AS pagerank\nFROM mongodb.joblens.analytics_graph_provinces\nWHERE degree > 0 ORDER BY pagerank DESC LIMIT 12",
+          "rawSQL": "SELECT name AS province, round(pagerank, 2) AS pagerank\nFROM mongodb.joblens.analytics_graph_provinces\nWHERE degree > 0 ORDER BY pagerank DESC LIMIT 12",
           "format": 1
         }
       ],
@@ -920,7 +1005,7 @@
     {
       "id": 24,
       "type": "table",
-      "title": "GraphFrames – cặp tỉnh khác vùng nối mạnh nhất (motif)",
+      "title": "GraphFrames – strongest cross-region province pairs (motif)",
       "description": "",
       "datasource": {
         "type": "trino-datasource",
@@ -928,7 +1013,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 48,
+        "y": 49,
         "w": 12,
         "h": 9
       },
@@ -939,13 +1024,13 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT from_name AS \"tỉnh A\", to_name AS \"tỉnh B\", shared_companies AS \"công ty chung\"\nFROM mongodb.joblens.analytics_graph_cross_region ORDER BY shared_companies DESC LIMIT 10",
+          "rawSQL": "SELECT from_name AS \"province A\", to_name AS \"province B\", shared_companies AS \"shared companies\"\nFROM mongodb.joblens.analytics_graph_cross_region ORDER BY shared_companies DESC LIMIT 10",
           "format": 1
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "Chưa có dữ liệu",
+          "noValue": "No data yet",
           "custom": {
             "align": "auto",
             "cellOptions": {
@@ -957,12 +1042,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "công ty chung"
+              "options": "shared companies"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 110
+                "value": 140
               }
             ]
           }
@@ -979,11 +1064,11 @@
     {
       "id": 25,
       "type": "row",
-      "title": "⑥ Kết quả bài toán: thị trường tuyển dụng Việt Nam (gold, dbt)",
+      "title": "⑥ Business results: the Vietnamese job market (gold, dbt)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 57,
+        "y": 58,
         "w": 24,
         "h": 1
       },
@@ -992,15 +1077,15 @@
     {
       "id": 26,
       "type": "barchart",
-      "title": "Số tin theo tỉnh/thành (top 15)",
-      "description": "Bảng gold do dbt xây (gold.mart_salary_role_region)",
+      "title": "Jobs by province (top 15)",
+      "description": "",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
       },
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 59,
         "w": 8,
         "h": 10
       },
@@ -1011,111 +1096,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT d.name AS tinh_thanh, m.job_count AS so_tin\nFROM iceberg.gold.mart_salary_role_region m JOIN iceberg.gold.dim_location d USING (location_code)\nWHERE m.category_source = 'ALL' AND m.level_code = 'ALL'\nORDER BY m.job_count DESC LIMIT 15",
-          "format": 1
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "orientation": "horizontal",
-        "showValue": "auto",
-        "legend": {
-          "showLegend": false,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "xTickLabelRotation": 0,
-        "barWidth": 0.8,
-        "groupWidth": 0.7,
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
-      }
-    },
-    {
-      "id": 27,
-      "type": "barchart",
-      "title": "Lương trung vị theo cấp bậc (triệu VND/tháng)",
-      "description": "",
-      "datasource": {
-        "type": "trino-datasource",
-        "uid": "trino"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 58,
-        "w": 8,
-        "h": 10
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "trino-datasource",
-            "uid": "trino"
-          },
-          "rawSQL": "SELECT level_code AS cap_bac, salary_median_vnd / 1e6 AS trung_vi_trieu\nFROM iceberg.gold.mart_salary_role_region\nWHERE category_source = 'ALL' AND location_code = 'ALL' AND level_code NOT IN ('ALL', 'unknown')\nORDER BY salary_median_vnd DESC NULLS LAST",
-          "format": 1
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "orientation": "horizontal",
-        "showValue": "auto",
-        "legend": {
-          "showLegend": false,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "xTickLabelRotation": 0,
-        "barWidth": 0.8,
-        "groupWidth": 0.7,
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
-      }
-    },
-    {
-      "id": 28,
-      "type": "barchart",
-      "title": "Kỹ năng được yêu cầu nhiều nhất năm 2025 (% tin)",
-      "description": "",
-      "datasource": {
-        "type": "trino-datasource",
-        "uid": "trino"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 58,
-        "w": 8,
-        "h": 10
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "trino-datasource",
-            "uid": "trino"
-          },
-          "rawSQL": "SELECT skill_label AS ky_nang, round(100 * share, 1) AS phan_tram\nFROM iceberg.gold.mart_skill_demand_yearly\nWHERE year = 2025 AND category_source = 'ALL'\nORDER BY share DESC LIMIT 12",
+          "rawSQL": "SELECT d.name AS province, m.job_count AS jobs\nFROM iceberg.gold.mart_salary_role_region m JOIN iceberg.gold.dim_location d USING (location_code)\nWHERE m.category_source = 'ALL' AND m.level_code = 'ALL'\nORDER BY m.job_count DESC LIMIT 15",
           "format": 1
         }
       ],
@@ -1135,7 +1116,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "phan_tram"
+              "options": "jobs"
             },
             "properties": [
               {
@@ -1167,13 +1148,159 @@
       }
     },
     {
+      "id": 27,
+      "type": "barchart",
+      "title": "Median salary by level (million VND / month)",
+      "description": "",
+      "datasource": {
+        "type": "trino-datasource",
+        "uid": "trino"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 59,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "trino-datasource",
+            "uid": "trino"
+          },
+          "rawSQL": "SELECT level_code AS level, round(salary_median_vnd / 1e6, 1) AS \"median salary\"\nFROM iceberg.gold.mart_salary_role_region\nWHERE category_source = 'ALL' AND location_code = 'ALL' AND level_code NOT IN ('ALL', 'unknown')\nORDER BY salary_median_vnd DESC NULLS LAST",
+          "format": 1
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "median salary"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E0752D"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "barWidth": 0.75,
+        "groupWidth": 0.75,
+        "xTickLabelRotation": 0,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "type": "barchart",
+      "title": "Most requested skills in 2025 (% of jobs)",
+      "description": "",
+      "datasource": {
+        "type": "trino-datasource",
+        "uid": "trino"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 59,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "trino-datasource",
+            "uid": "trino"
+          },
+          "rawSQL": "SELECT skill_label AS skill, round(100 * share, 1) AS \"% of jobs\"\nFROM iceberg.gold.mart_skill_demand_yearly\nWHERE year = 2025 AND category_source = 'ALL'\nORDER BY share DESC LIMIT 12",
+          "format": 1
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "% of jobs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274D9"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "barWidth": 0.75,
+        "groupWidth": 0.75,
+        "xTickLabelRotation": 0,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
       "id": 29,
       "type": "row",
-      "title": "⑦ Chất lượng dữ liệu: cách ly message hỏng · xử lý nhiễu (yêu cầu thêm của giảng viên)",
+      "title": "⑦ Data quality: quarantined messages · noise handling (extra requirement from the lecturer)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 68,
+        "y": 69,
         "w": 24,
         "h": 1
       },
@@ -1182,7 +1309,7 @@
     {
       "id": 30,
       "type": "table",
-      "title": "Message bị cách ly ở bronze (theo lý do)",
+      "title": "Messages quarantined at bronze (by reason)",
       "description": "",
       "datasource": {
         "type": "trino-datasource",
@@ -1190,7 +1317,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 70,
         "w": 8,
         "h": 9
       },
@@ -1201,13 +1328,13 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT reason AS \"lý do\", count(*) AS \"số message\", max(ingest_ts) AS \"gần nhất\"\nFROM iceberg.bronze.ingest_errors GROUP BY reason ORDER BY 2 DESC LIMIT 10",
+          "rawSQL": "SELECT reason, count(*) AS messages, max(ingest_ts) AS \"latest\"\nFROM iceberg.bronze.ingest_errors GROUP BY reason ORDER BY 2 DESC LIMIT 10",
           "format": 1
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "Không có message hỏng",
+          "noValue": "No bad messages",
           "custom": {
             "align": "auto",
             "cellOptions": {
@@ -1228,15 +1355,15 @@
     {
       "id": 31,
       "type": "barchart",
-      "title": "Tỉ lệ xử lý đúng theo mức nhiễu (%)",
-      "description": "lab.noise_metrics gộp mọi loại nhiễu của từng lượt",
+      "title": "Correctly handled records by noise level (%)",
+      "description": "baseline = cleaning before the noise work, robust = after.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
       },
       "gridPos": {
         "x": 8,
-        "y": 69,
+        "y": 70,
         "w": 16,
         "h": 9
       },
@@ -1247,66 +1374,22 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT replace(run_id, '_s42', '') AS muc_nhieu,\n  CAST(round(sum(CASE WHEN mode = 'baseline' THEN ok END) * 100.0 / sum(CASE WHEN mode = 'baseline' THEN total END), 1) AS double) AS baseline,\n  CAST(round(sum(CASE WHEN mode = 'robust' THEN ok END) * 100.0 / sum(CASE WHEN mode = 'robust' THEN total END), 1) AS double) AS robust\nFROM iceberg.lab.noise_metrics GROUP BY 1 ORDER BY 1",
+          "rawSQL": "SELECT replace(run_id, '_s42', '') AS \"noise level\",\n  CAST(round(sum(CASE WHEN mode = 'baseline' THEN ok END) * 100.0 / sum(CASE WHEN mode = 'baseline' THEN total END), 1) AS double) AS baseline,\n  CAST(round(sum(CASE WHEN mode = 'robust' THEN ok END) * 100.0 / sum(CASE WHEN mode = 'robust' THEN total END), 1) AS double) AS robust\nFROM iceberg.lab.noise_metrics GROUP BY 1 ORDER BY 1",
           "format": 1
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100,
+          "unit": "short",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 0
           }
         },
-        "overrides": []
-      },
-      "options": {
-        "orientation": "auto",
-        "showValue": "always",
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "xTickLabelRotation": 0,
-        "barWidth": 0.8,
-        "groupWidth": 0.7,
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      }
-    },
-    {
-      "id": 32,
-      "type": "table",
-      "title": "Xử lý đúng theo loại nhiễu – lượt 20% (baseline = trước, robust = sau phần 2)",
-      "description": "lab.noise_metrics. Đúng = khôi phục đúng giá trị sạch, gắn cờ ngoại lai, cách ly message hỏng, hoặc chỉ giữ bản mới nhất – theo đáp án. Sắp theo mức cải thiện.",
-      "datasource": {
-        "type": "trino-datasource",
-        "uid": "trino"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 78,
-        "w": 24,
-        "h": 10
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "trino-datasource",
-            "uid": "trino"
-          },
-          "rawSQL": "SELECT noise_type AS loai_nhieu, expected AS mong_doi,\n  max(CASE WHEN mode = 'robust' THEN total END) AS so_tin,\n  round(max(CASE WHEN mode = 'baseline' THEN rate END) * 100, 1) AS baseline,\n  round(max(CASE WHEN mode = 'robust' THEN rate END) * 100, 1) AS robust,\n  round((max(CASE WHEN mode = 'robust' THEN rate END) - max(CASE WHEN mode = 'baseline' THEN rate END)) * 100, 1) AS cai_thien_diem\nFROM iceberg.lab.noise_metrics WHERE run_id = 'r20_s42'\nGROUP BY 1, 2 ORDER BY cai_thien_diem DESC, loai_nhieu",
-          "format": 1
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {},
         "overrides": [
           {
             "matcher": {
@@ -1315,34 +1398,11 @@
             },
             "properties": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "gauge",
-                  "mode": "basic",
-                  "valueDisplayMode": "text"
-                }
-              },
-              {
-                "id": "unit",
-                "value": "percent"
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
-              },
-              {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-RdYlGr"
+                  "mode": "fixed",
+                  "fixedColor": "#5A6170"
                 }
-              },
-              {
-                "id": "custom.width",
-                "value": 220
               }
             ]
           },
@@ -1353,63 +1413,10 @@
             },
             "properties": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "gauge",
-                  "mode": "basic",
-                  "valueDisplayMode": "text"
-                }
-              },
-              {
-                "id": "unit",
-                "value": "percent"
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
-              },
-              {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-RdYlGr"
-                }
-              },
-              {
-                "id": "custom.width",
-                "value": 220
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "cai_thien_diem"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "text",
-                      "value": null
-                    },
-                    {
-                      "color": "green",
-                      "value": 0.1
-                    }
-                  ]
+                  "mode": "fixed",
+                  "fixedColor": "#1F9D74"
                 }
               }
             ]
@@ -1417,8 +1424,66 @@
         ]
       },
       "options": {
+        "orientation": "vertical",
+        "showValue": "auto",
+        "barWidth": 0.75,
+        "groupWidth": 0.75,
+        "xTickLabelRotation": 0,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 32,
+      "type": "table",
+      "title": "Correct handling by noise type – 20% run (baseline = before, robust = after)",
+      "description": "",
+      "datasource": {
+        "type": "trino-datasource",
+        "uid": "trino"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "trino-datasource",
+            "uid": "trino"
+          },
+          "rawSQL": "SELECT noise_type AS \"noise type\", expected,\n  max(CASE WHEN mode = 'robust' THEN total END) AS jobs,\n  round(max(CASE WHEN mode = 'baseline' THEN rate END) * 100, 1) AS \"baseline %\",\n  round(max(CASE WHEN mode = 'robust' THEN rate END) * 100, 1) AS \"robust %\",\n  round((max(CASE WHEN mode = 'robust' THEN rate END) - max(CASE WHEN mode = 'baseline' THEN rate END)) * 100, 1) AS \"gain (pts)\"\nFROM iceberg.lab.noise_metrics WHERE run_id = 'r20_s42'\nGROUP BY 1, 2 ORDER BY 6 DESC, 1",
+          "format": 1
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data yet",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       }
     }
   ]

@@ -298,9 +298,11 @@ def mongo_sink(url: str | None):
         return lambda docs: None
     from pymongo import MongoClient, ReplaceOne
 
-    coll = MongoClient(url, tz_aware=True).get_default_database(MONGO_DB)[
-        MONGO_COLLECTION
-    ]
+    db = MongoClient(url, tz_aware=True).get_default_database(MONGO_DB)
+    if MONGO_COLLECTION not in db.list_collection_names():
+        # tạo sẵn: Trino chỉ thấy bảng khi collection đã có, nếu không ô dashboard báo lỗi tới cảnh báo đầu tiên
+        db.create_collection(MONGO_COLLECTION)
+    coll = db[MONGO_COLLECTION]
     coll.create_index([("matched_ts", -1)])
     coll.database["_schema"].replace_one(
         {"table": MONGO_COLLECTION},

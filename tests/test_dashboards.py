@@ -76,9 +76,9 @@ def test_panels(path: Path):
             sql = t.get("rawSQL")
             if sql:  # chỉ đọc catalog có thật của Trino, không lệnh ghi
                 assert re.findall(r"\b(iceberg|mongodb)\.\w+\.", sql), p.get("title")
-                assert not re.search(
-                    r"\b(insert|update|delete|drop|alter|merge)\b", sql, re.I
-                )
+                assert (
+                    re.match(r"\s*(select|with)\b", sql, re.I) and ";" not in sql
+                ), p.get("title")
                 assert sql.count("(") == sql.count(")")
 
 
