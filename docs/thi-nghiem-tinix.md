@@ -21,7 +21,7 @@ lưu trữ/xử lý được bao nhiêu. Mọi số để `<cần đo>` tới kh
 | G11 | **Vì sao cần MongoDB:** đọc kết quả tính sẵn (MongoDB) so với tính lại từ Iceberg qua Trino cho cùng ô dashboard | `scripts/bench-serving.sh` (p50/p95 của 20 lần đo, sau 3 lần làm nóng) | ghi lại tỉ lệ; MongoDB trực tiếp nhanh hơn tính lại từ silver |
 | G12 | **Giám sát luồng:** Prometheus thấy tin vào Kafka và tốc độ xử lý của Spark; cảnh báo bật khi tin vào mà không có job đọc | Kafka Exporter + `/metrics/prometheus` của driver; dashboard *JobLens – Streaming* | có số đo của `bronze_jobs` trên dashboard; `KafkaDataNotConsumed` FIRING khi replay mà không bật `bronze_jobs`, về INACTIVE khi bật |
 | G14 | **Mất node giữa lúc chạy luồng:** tắt cả một node k3d 60 giây giữa lúc replay – node chạy driver `bronze_jobs`, hoặc node chạy Kafka broker khi driver bị PVC checkpoint giữ ở server | `scripts/test-exactly-once.sh 3000 50 20 node` | bronze ghi thêm = số message, 0 trùng; ghi thời gian node tắt, tới khi Ready, bắt kịp. **16/12 13:32 – ĐẠT:** dừng node Kafka (agent-0) 66 s, Ready lại sau 70 s; lúc dừng đã ghi 1.600/3.000; driver tự chạy tiếp không cần khởi động lại; 3.000/3.000, 0 trùng, bắt kịp 6 s |
-| G15 | **Cảnh báo việc làm theo luồng:** tin mới × đăng ký của người dùng → `alerts.job_match.v1` (ADR 0001 D4b) | `stream_job_alerts.py`, `scripts/demo-job-alerts.sh` | mọi message đúng hợp đồng `job_match.v1`; mỗi đăng ký demo có cảnh báo; `matched_ts − job_crawl_ts` p95 ≤ 5 phút (NFR của app). Kết quả: `<cần đo>` |
+| G15 | **Cảnh báo việc làm theo luồng:** tin mới × đăng ký của người dùng → `alerts.job_match.v1` (ADR 0001 D4b) | `stream_job_alerts.py`, `scripts/demo-job-alerts.sh` | mọi message đúng hợp đồng `job_match.v1`; mỗi đăng ký demo có cảnh báo; `matched_ts − job_crawl_ts` p95 ≤ 5 phút (NFR của app). **16/12 ~14:55 – ĐẠT:** replay 3.000 tin Tinix 2026 ở 50 tin/s, 4 đăng ký hiệu lực → 565 cảnh báo, 0 sai hợp đồng, 0 gửi lặp (565 `match_id` khác nhau); `demo-hn-tu-20-trieu` 398 · `demo-ke-toan-hcm` 100 · `demo-python` 53 · `sub-001` 14; trễ p50 63,3 s · p95 85,4 s · max 95,2 s |
 | G13 | **GraphFrames:** tỉnh nào là đầu mối của công ty tuyển nhiều nơi, các tỉnh tụ thành cụm nào | `spark-jobs/graph_provinces.py` (đỉnh 34 tỉnh, cạnh ≥ 20 công ty chung) | chạy đủ 6 thuật toán (`failed` rỗng); top PageRank, số cộng đồng, cặp khác vùng ghi lại; **16/12:** ngưỡng 20 → mật độ 0,73, 1 cụm; ngưỡng 100 → hình sao hai tâm TP.HCM – Hà Nội, vẫn 1 cộng đồng ([kết quả](../benchmarks/graph_provinces.md)) |
 | G7 | **Gold theo năm khớp WM:** top kỹ năng theo ngành và năm, xu hướng 2022 → 2025 | `gold.mart_skill_demand_yearly` vs `docs/danh-gia-wm.md` của WM | cùng chiều với WM ở các kỹ năng WM gọi là "tăng/giảm" (khác biệt do ngành công ty ≠ ngành phân loại – ghi rõ) |
 
@@ -132,6 +132,10 @@ Kết quả (14/12/2026):
   hơn tốc độ vào khi batch nhanh hơn chu kỳ); độ trễ micro-batch đỉnh ~10 s ở batch đầu (đọc phần tồn trong Kafka), còn
   lại < 1 s; state = 0 (`bronze_jobs` không giữ state). Ảnh đầu tiên có 7–14 đường cho cùng một query (mỗi lần chạy lại
   driver là một chuỗi) → gộp `max by (query)` (commit 2d8318b). ✅
+- **G15:** đạt mọi tiêu chí; trễ p95 85 s < 5 phút. Trễ cao hơn `bronze_jobs` (p95 ~20 s ở cùng tốc độ, G5) – giả
+  thuyết chưa kiểm: mỗi micro-batch chạy ba UDF Python (chuẩn hóa, gấp chữ cả mô tả) và đọc lại topic đăng ký, nên
+  batch lâu hơn chu kỳ 10 s và tin xếp hàng; xem dòng `batch N: …` và metric `latency` của query `job_alerts` để xác
+  nhận (`<cần đo>`). Ví dụ "Chuyên viên Tài chính" khớp `kế toán` nhờ mô tả – đúng luật (từ khóa tìm cả mô tả).
 
 ## 4. Rủi ro đã biết
 
