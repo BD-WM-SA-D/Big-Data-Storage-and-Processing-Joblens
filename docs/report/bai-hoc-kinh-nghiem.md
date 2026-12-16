@@ -417,6 +417,21 @@ nguyên văn giữa các báo cáo).
 - **Điều rút ra:** muốn tìm trần xử lý phải gửi đủ lâu để chu kỳ trigger không còn chiếm phần lớn thời gian đo (N lớn
   hơn nhiều lần tốc độ × trigger); chỉ số "theo kịp" đáng tin hơn là độ trễ có tăng dần hay không.
 
+### 8.5. Ba ứng dụng streaming không vừa máy – gộp thành ba truy vấn trong một ứng dụng (2026-12-16)
+
+- **Vấn đề:** buổi tập dượt demo chạy `bronze_jobs`, `stream_province_windows`, `stream_job_alerts` thành ba ứng dụng
+  Spark (ba pod, ~2 GiB mỗi pod) cùng replay trên máy 11 GB: pod `job_alerts` chết (Error), lần nạp image lúc chạy lại bị
+  hệ điều hành giết (exit 137), `bronze_jobs` không ghi dòng nào trong ~5 phút.
+- **Đã thử:** bật lần lượt từng job thay vì song song – sửa được lỗi ba lần nạp image đụng nhau (container
+  `k3d-joblens-tools` "already in use") nhưng không đủ RAM.
+- **Giải pháp:** `spark-jobs/stream_demo.py` – một SparkSession chạy cả ba truy vấn (mỗi job tách hàm `start()` dùng
+  chung cho chạy riêng lẫn chạy gộp). Mỗi truy vấn vẫn có checkpoint, trigger, tên metric riêng; driver, heap và worker
+  Python dùng chung. Sau đó pod Spark ~1,4 GiB, WSL còn ~3 GiB trống; giết pod rồi chạy lại: cả ba đọc tiếp từ
+  checkpoint, 0 dòng trùng ở bronze.
+- **Điều rút ra:** trên cụm nhỏ, đơn vị tốn tài nguyên là JVM driver chứ không phải truy vấn – nhiều truy vấn luồng nhẹ
+  nên chung một ứng dụng; tách ứng dụng khi cần cô lập lỗi hoặc mở rộng riêng. Kèm theo: build cùng mã hai lần vẫn có thể
+  ra image id khác → k3d nạp lại 4,5 phút; lệnh demo ghim tag image sau lần build đầu (`JOBLENS_SPARK_IMAGE`).
+
 ## 9. Chất lượng dữ liệu và kiểm thử
 
 ### 9.1. Cổng chất lượng trước gold (2026-10-23)
