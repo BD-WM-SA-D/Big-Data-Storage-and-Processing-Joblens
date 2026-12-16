@@ -9,7 +9,7 @@ Dùng làm nguồn cho `docs/thi-nghiem-tinix.md`, `deploy/compat.md` và `docs/
 | Bước | Kết quả đo |
 |---|---|
 | Bronze, đường lô (`ingest_tinix --sink bronze`, từng năm) | 2022: 111.029 · 2023: 129.674 · 2024: 159.046 · 2025: 160.382 tin; tổng 560.131, `rows = ids` (không trùng) |
-| Bronze, đường luồng (`replay-tinix.sh 0 200`) | 46.727 tin 2026 gửi vào `jobs.raw.tinix.v1`; `bronze_jobs --once` → `<cần đo: số dòng jobs.raw.tinix.v1 trong bronze>` |
+| Bronze, đường luồng (`replay-tinix.sh 0 200`) | 46.727 tin 2026 gửi vào `jobs.raw.tinix.v1`; `bronze_jobs --once` → 46.727 dòng, `rows = ids` |
 | Silver (`silver_job_postings`) | tinix 560.131 · vietjobs 48.092 · synthetic 2.005 · itviec 536 · topcv 352 (trước luồng 2026) |
 | Có tỉnh (Tinix) | 83,3 % → **95,6 %** sau khi sửa đọc địa chỉ đầy đủ |
 | Có lương (Tinix) | 98,4 % |

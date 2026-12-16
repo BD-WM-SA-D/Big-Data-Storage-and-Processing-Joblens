@@ -113,7 +113,7 @@ liệu, **thêm nhiễu vào dữ liệu rồi xử lý nhiễu** – kế hoạ
 | 1. Định nghĩa bài toán | bài toán; vì sao hợp dữ liệu lớn; phạm vi, giới hạn | 🧪 bản nháp [`report/01-dinh-nghia-bai-toan.md`](report/01-dinh-nghia-bai-toan.md) | [`kien-truc.md`](kien-truc.md) mục 1, 4; EDA VietJobs (`joblens/docs/project-plan/13`) |
 | 2. Kiến trúc và thiết kế | Lambda/Kappa; thành phần, vai trò; sơ đồ luồng, tương tác | 🧪 bản nháp [`report/02-kien-truc-thiet-ke.md`](report/02-kien-truc-thiet-ke.md) | [`kien-truc.md`](kien-truc.md) (2 sơ đồ), [`adr/0001-lambda-vs-kappa.md`](adr/0001-lambda-vs-kappa.md) |
 | 3. Chi tiết triển khai | mã có tài liệu; cấu hình theo môi trường; triển khai, giám sát | ⬜ chưa viết thành văn (tư liệu đủ) | `README.md`, `deploy/README.md` (profile full/lite, Codespaces), `deploy/compat.md`, Grafana, `benchmarks/` |
-| 4. Bài học kinh nghiệm | 4 phần × 11 nhóm | 🧪 bản nháp | [`report/bai-hoc-kinh-nghiem.md`](report/bai-hoc-kinh-nghiem.md) – còn 5 chỗ `<cần đo>` |
+| 4. Bài học kinh nghiệm | 4 phần × 11 nhóm | 🧪 bản nháp | [`report/bai-hoc-kinh-nghiem.md`](report/bai-hoc-kinh-nghiem.md) – còn 2 chỗ `<cần đo>` |
 
 Gợi ý cho phần 1 ("vì sao hợp dữ liệu lớn"): **khối lượng** (nhiều trang tuyển dụng, tin được crawl lại nhiều lần →
 bronze lớn hơn silver), **tốc độ** (tin mới liên tục, cần độ tươi ≤ 2 phút ở bronze), **đa dạng** (lương, địa điểm,
@@ -127,7 +127,7 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 | 1 | Thu thập dữ liệu: nhiều nguồn, chất lượng, dữ liệu trễ, trùng lặp và phiên bản | 1.1–1.4 | Thí nghiệm nhiễu (mục 6) |
 | 2 | Xử lý Spark: tối ưu job, bộ nhớ, tinh chỉnh partition, tối ưu theo chi phí (CBO) | 2.1–2.3 | Đo AQE / thứ tự join |
 | 3 | Xử lý luồng: exactly-once, cửa sổ, state, phục hồi | 3.1–3.3 | Log tiến độ bỏ sót batch (đã sửa in mọi batch) |
-| 4 | Lưu trữ: định dạng, phân vùng, nén, dữ liệu nóng/lạnh | 4.1–4.2 | Số file trước/sau compaction (`<cần đo>`) |
+| 4 | Lưu trữ: định dạng, phân vùng, nén, dữ liệu nóng/lạnh | 4.1–4.2 | Số file trước/sau compaction: 13 → 8, số dòng không đổi (04/11) |
 | 5 | Tích hợp hệ thống: khám phá dịch vụ, xử lý lỗi, circuit breaker, cân bằng tải | 5.1–5.3 | SQLPad nghe sai cổng do biến môi trường của Service Kubernetes; Trino lưu lược đồ MongoDB đoán từ collection rỗng |
 | 6 | Tối ưu hiệu năng: cache, tối ưu truy vấn, cấp phát tài nguyên, nút thắt | 6.0–6.2 | |
 | 7 | Giám sát và gỡ lỗi: metrics, cảnh báo, gom log, tìm nguyên nhân gốc | 7.1–7.2; lỗi OOMKilled ở `van-hanh-tinix.md` mục 2 | Giám sát luồng: Kafka Exporter + số đo Spark Structured Streaming, 3 cảnh báo – `KafkaDataNotConsumed` đã FIRING rồi INACTIVE trên cụm 14/12 (✅, G12); dashboard *JobLens – Streaming*; Prometheus + 6 quy tắc cảnh báo (`deploy/monitoring/prometheus-values.yaml`); 11/12 thấy `ComputePodFailed` FIRING (19) trên cụm rồi về INACTIVE sau khi dọn pod lỗi (`van-hanh-tinix.md` 3b) ✅ |
@@ -165,7 +165,7 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 | 7 | Chuyển ADR 0001 (Lambda/Kappa) sang "Đã chấp nhận" sau việc 2, 3 | Báo cáo phần 2 | ✅ 16/12 (kèm lần đo 3; chờ người kiểm tra ký) |
 | 8 | Điền 5 chỗ `<cần đo>` + viết các bài học bổ sung ở mục 5 | Báo cáo phần 4 | 🧪 16/12: điền 4 chỗ, thêm bài học 8.2–8.4, 10.3–10.4, 11.6; còn 2 chỗ (số lần Trino khởi động lại, RAM profile lite) |
 | 9 | Viết báo cáo phần 1–3 thành văn (không chép nguyên văn giữa các báo cáo môn – R3; không dùng chung hình – R5) | Báo cáo | ⬜ |
-| 10 | Ghép với Web Mining theo [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md) (crawler → Kafka, image mô hình, mart gold còn thiếu) | Hệ thống hoàn chỉnh | 🧪 phía BD xong mã (issue #2): `bronze_reviews`, bảng WM, 3 task mô hình, 4 bảng gold – chờ WM sửa pyiceberg-core rồi chạy stub trên cụm; chưa có buổi gửi dữ liệu crawl |
+| 10 | Ghép với Web Mining theo [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md) (crawler → Kafka, image mô hình, mart gold còn thiếu) | Hệ thống hoàn chỉnh | ✅ 29/11: dữ liệu crawl thật (888 tin, 144 review) + 3 image mô hình bản thật chạy trong DAG, 11 task xanh ([`thi-nghiem-du-lieu-that.md`](thi-nghiem-du-lieu-that.md) lần 2); WM kết thúc 16/12 – không ghép thêm |
 | 11 | Slide + video dự phòng cho buổi thuyết trình (tuần 13–15) | Thuyết trình | ⬜ |
 | 12 | Hỏi giảng viên: lịch thuyết trình của nhóm, hạn nộp báo cáo, thang điểm | – | ⬜ |
 | 13 | README: điền thành viên, MSSV, vai trò, ngày giảng viên đồng ý | Bài nộp | ⬜ |
@@ -174,4 +174,4 @@ của [`phoi-hop-web-mining.md`](phoi-hop-web-mining.md)).
 | 16 | **T6** – sort order / partition evolution trên silver, đo byte/file Trino quét | Góp ý giảng viên; L03 | ✅ bronze 11 → 6 file ứng viên, Trino 10,29 → 7,34 MB; history 2,90 MB → 191,85 kB ([`../benchmarks/layout_iceberg.md`](../benchmarks/layout_iceberg.md)) |
 | 17 | T4 phiên + phễu trên `events.user.v1`; T3 replay Kappa vào nhánh Iceberg (sau khi kiểm tra retention); T5 tỷ giá theo ngày | Góp ý giảng viên; L08, L09 | ⬜ |
 | 18 | Production: Kafka 3 broker + demo hỏng broker (P1), job cảnh báo việc làm (P2), MongoDB replica set (P3), SLO p99,9 (P4), Prometheus + cảnh báo, GitHub Actions | Góp ý giảng viên (production); L06, L08 | Prometheus + cảnh báo 🧪 (chưa có Alertmanager/kênh gửi); GitHub Actions ✅ (`.github/workflows/ci.yml`); còn lại ⬜ |
-| 19 | **Thí nghiệm F – dữ liệu crawl thật** qua Kafka → bronze → silver → lịch sử → mô hình WM → gold, đối soát từng tầng ([`thi-nghiem-du-lieu-that.md`](thi-nghiem-du-lieu-that.md)) | Hệ thống hoàn chỉnh; dữ liệu thật | 🧪 đã nhận dữ liệu (28/11), kiểm tra trước khi nạp xong (mục 2 của tài liệu thí nghiệm) – chờ chạy trên cụm |
+| 19 | **Thí nghiệm F – dữ liệu crawl thật** qua Kafka → bronze → silver → lịch sử → mô hình WM → gold, đối soát từng tầng ([`thi-nghiem-du-lieu-that.md`](thi-nghiem-du-lieu-that.md)) | Hệ thống hoàn chỉnh; dữ liệu thật | ✅ 28–29/11: F1, F2, F3, F5, F7 đạt; F4 không có tin đổi thật; F6 chỉ đối chiếu được ABSA (kỹ năng, đãi ngộ không có số WM để so) |

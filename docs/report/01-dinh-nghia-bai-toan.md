@@ -121,5 +121,7 @@ giá trị theo WM). Năm nguồn với lược đồ khác nhau được đưa 
 - **Giám sát chưa có kênh báo:** luật cảnh báo Prometheus đã kích hoạt đúng (ví dụ `KafkaDataNotConsumed`) nhưng chưa có
   Alertmanager gửi đi; chưa có SLO p99,9.
 - **Một số mục góp ý chưa làm:** phiên/phễu trên `events.user.v1`, replay Kappa vào nhánh Iceberg, tỷ giá theo ngày.
-- **Ghép với Web Mining và dữ liệu crawl thật:** mã phía BD xong, nhưng tới 16/12 chưa chạy dữ liệu crawl thật qua
-  toàn bộ đường ống (thí nghiệm F) và chưa chạy image mô hình thật của WM trên cụm.
+- **Dữ liệu crawl thật nhỏ:** thí nghiệm F (28–29/11) cho 888 tin + 144 review crawl thật (TopCV, ITviec) đi qua toàn bộ
+  đường ống với image mô hình thật của WM – đạt F1, F2, F3, F5, F7. Nhưng cỡ dữ liệu quá nhỏ để đo hiệu năng, lịch sử
+  thật gần như không có tin đổi (F4), và kết quả kỹ năng, đãi ngộ chưa có số WM chạy cùng file để đối chiếu (F6). Mọi
+  số đo quy mô lớn dùng Tinix.

@@ -116,3 +116,6 @@ airflow-webserver.pid
 Thumbs.db
 desktop.ini
 ~$*
+
+# dbt tự sinh mã định danh ẩn danh mỗi máy – không đưa vào git
+dbt/.user.yml

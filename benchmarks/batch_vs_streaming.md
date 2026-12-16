@@ -86,7 +86,7 @@ bash scripts/benchmark-batch-vs-streaming.sh 5000 100 "10 seconds"
   ghi. Trễ 29 s của A chỉ là thời gian xử lý một lượt; chạy theo lịch mỗi giờ thì độ trễ thực tế cộng thêm thời gian
   chờ tới lượt (trung bình ~30 phút, tối đa ~60 phút) – nên A không phải đối thủ của B về độ tươi.
 - **B nhanh hơn lần 1** (p95 18,4 s so với 60,6 s ở cùng trigger 10 s): chưa xác định nguyên nhân – có thể do lần 1 cụm
-  chạy nhiều thành phần hơn cùng lúc. Nên chạy thêm một lượt (a) để xem số nào ổn định (`<cần đo>`).
+  chạy nhiều thành phần hơn cùng lúc. Lần 3 (16/12, cùng trigger 10 s) cho p95 19–22 s ở 50–400 tin/giây → số của lần 2 là số ổn định; lần 1 là ngoại lệ.
 - **Chi phí:** ở trigger 10 s, B tốn ~2× CPU-giây và ~14× GB-giờ của A cho cùng 5.000 tin, và giữ ~1,5–1,6 GB RAM
   thường trực kể cả khi không có dữ liệu – chi phí cố định của đường streaming.
 
