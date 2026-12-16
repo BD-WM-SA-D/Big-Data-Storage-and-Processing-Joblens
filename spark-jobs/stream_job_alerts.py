@@ -364,6 +364,43 @@ def batch_writer(bootstrap: str, to_mongo=lambda docs: None):
     return write
 
 
+def start(
+    spark: SparkSession,
+    trigger: str = "10 seconds",
+    starting_offsets: str = "latest",
+    checkpoint: str = "job_alerts",
+    once: bool = False,
+):
+    """Bắt đầu truy vấn job_alerts trên session cho sẵn; trả (StreamingQuery, thư mục checkpoint).
+    Dùng riêng (main) hoặc chung một ứng dụng Spark với truy vấn khác (stream_demo.py)."""
+    bootstrap = os.environ["JOBLENS_KAFKA_BOOTSTRAP"]
+    raw = (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", bootstrap)
+        .option("subscribePattern", bronze_jobs.TOPIC_PATTERN)
+        .option("startingOffsets", starting_offsets)
+        .option("failOnDataLoss", "false")
+        .load()
+    )
+    ckpt = os.path.join(
+        os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"), checkpoint
+    )
+    writer = (
+        new_jobs(raw)
+        .writeStream.queryName("job_alerts")
+        .foreachBatch(
+            batch_writer(bootstrap, mongo_sink(os.environ.get("JOBLENS_MONGO_URL")))
+        )
+        .option("checkpointLocation", ckpt)
+    )
+    writer = (
+        writer.trigger(availableNow=True)
+        if once
+        else writer.trigger(processingTime=trigger)
+    )
+    return writer.start(), ckpt
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--trigger", default="10 seconds")
@@ -383,33 +420,14 @@ def main(argv: list[str] | None = None) -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
 
-    bootstrap = os.environ["JOBLENS_KAFKA_BOOTSTRAP"]
     spark: SparkSession = bronze_jobs.build_session("stream-job-alerts")
-    raw = (
-        spark.readStream.format("kafka")
-        .option("kafka.bootstrap.servers", bootstrap)
-        .option("subscribePattern", bronze_jobs.TOPIC_PATTERN)
-        .option("startingOffsets", args.starting_offsets)
-        .option("failOnDataLoss", "false")
-        .load()
+    query, ckpt = start(
+        spark,
+        trigger=args.trigger,
+        starting_offsets=args.starting_offsets,
+        checkpoint=args.checkpoint,
+        once=args.once,
     )
-    ckpt = os.path.join(
-        os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"), args.checkpoint
-    )
-    writer = (
-        new_jobs(raw)
-        .writeStream.queryName("job_alerts")
-        .foreachBatch(
-            batch_writer(bootstrap, mongo_sink(os.environ.get("JOBLENS_MONGO_URL")))
-        )
-        .option("checkpointLocation", ckpt)
-    )
-    writer = (
-        writer.trigger(availableNow=True)
-        if args.once
-        else writer.trigger(processingTime=args.trigger)
-    )
-    query = writer.start()
     log.info(
         "bắt đầu: %s × %s → %s, checkpoint %s",
         bronze_jobs.TOPIC_PATTERN,

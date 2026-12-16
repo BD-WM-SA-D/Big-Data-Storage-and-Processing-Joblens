@@ -934,7 +934,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS \"seconds ago\",\n       json_extract_scalar(payload_json, '$.title') AS \"job title\",\n       json_extract_scalar(payload_json, '$.locations[0]') AS \"location\",\n       json_extract_scalar(payload_json, '$.salary_text') AS \"salary\"\n\nFROM (SELECT to_unixtime(ingest_ts) AS e, to_unixtime(crawl_ts) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > current_timestamp - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
+          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS seconds_ago,\n       json_extract_scalar(payload_json, '$.title') AS job_title,\n       json_extract_scalar(payload_json, '$.locations[0]') AS job_location,\n       json_extract_scalar(payload_json, '$.salary_text') AS salary\n\nFROM (SELECT to_unixtime(ingest_ts) AS e, to_unixtime(crawl_ts) AS c, payload_json\n      FROM iceberg.bronze.jobs_raw\n      WHERE ingest_ts > current_timestamp - INTERVAL '3' HOUR)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
           "format": 1
         }
       ],
@@ -952,12 +952,44 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "seconds ago"
+              "options": "seconds_ago"
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "seconds ago"
+              },
+              {
                 "id": "custom.width",
                 "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "job_title"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "job title"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "job_location"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "location"
+              },
+              {
+                "id": "custom.width",
+                "value": 140
               }
             ]
           },
@@ -968,20 +1000,12 @@
             },
             "properties": [
               {
-                "id": "custom.width",
-                "value": 130
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "location"
-            },
-            "properties": [
+                "id": "displayName",
+                "value": "salary"
+              },
               {
                 "id": "custom.width",
-                "value": 140
+                "value": 130
               }
             ]
           }
@@ -1017,7 +1041,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS \"seconds ago\",\n       subscription_id AS \"subscription\", title AS \"matched job\", matched_on AS \"matched on\", delay_s AS \"delay (s)\"\n\nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
+          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS seconds_ago,\n       subscription_id, title, matched_on, delay_s\n\nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
           "format": 1
         }
       ],
@@ -1035,9 +1059,13 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "seconds ago"
+              "options": "seconds_ago"
             },
             "properties": [
+              {
+                "id": "displayName",
+                "value": "seconds ago"
+              },
               {
                 "id": "custom.width",
                 "value": 100
@@ -1047,36 +1075,60 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "delay (s)"
+              "options": "subscription_id"
             },
             "properties": [
+              {
+                "id": "displayName",
+                "value": "subscription"
+              },
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "matched job"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "matched_on"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "matched on"
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "delay_s"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "delay (s)"
+              },
               {
                 "id": "custom.width",
                 "value": 80
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "subscription"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 160
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "matched on"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 120
               }
             ]
           }

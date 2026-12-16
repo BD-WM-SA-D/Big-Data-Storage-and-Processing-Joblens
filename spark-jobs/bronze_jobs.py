@@ -254,30 +254,16 @@ def append_once(df: DataFrame, table: str, key: str | None) -> bool:
     return True
 
 
-def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument(
-        "--once",
-        action="store_true",
-        help="Xử lý hết dữ liệu đang có rồi dừng (availableNow)",
-    )
-    p.add_argument(
-        "--trigger", default="1 minute", help="Chu kỳ micro-batch khi chạy liên tục"
-    )
-    p.add_argument("--starting-offsets", default="earliest")
-    p.add_argument("--max-offsets-per-trigger", type=int, default=10000)
-    p.add_argument(
-        "--crash-after-rows",
-        type=int,
-        default=0,
-        help="CHỈ ĐỂ THỬ CHỊU LỖI: thoát đột ngột ngay sau khi ghi đủ N dòng (sau commit Iceberg, trước checkpoint)",
-    )
-    args = p.parse_args(argv)
-    logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
-    )
-
-    spark = build_session()
+def start(
+    spark: SparkSession,
+    trigger: str = "1 minute",
+    starting_offsets: str = "earliest",
+    max_offsets_per_trigger: int = 10000,
+    once: bool = False,
+    crash_after_rows: int = 0,
+):
+    """Tạo bảng nếu chưa có rồi bắt đầu truy vấn bronze_jobs trên session cho sẵn; trả StreamingQuery (không chờ).
+    Dùng riêng (main) hoặc chung một ứng dụng Spark với các truy vấn khác (stream_demo.py)."""
     spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {CATALOG}.bronze")
     spark.sql(DDL)
     spark.sql(ERRORS_DDL)
@@ -286,8 +272,8 @@ def main(argv: list[str] | None = None) -> None:
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", os.environ["JOBLENS_KAFKA_BOOTSTRAP"])
         .option("subscribePattern", TOPIC_PATTERN)
-        .option("startingOffsets", args.starting_offsets)
-        .option("maxOffsetsPerTrigger", args.max_offsets_per_trigger)
+        .option("startingOffsets", starting_offsets)
+        .option("maxOffsetsPerTrigger", max_offsets_per_trigger)
         # Dev: retention ngắn có thể xóa offset chưa đọc – không dừng job, chỉ cảnh báo
         .option("failOnDataLoss", "false")
         .load()
@@ -308,7 +294,7 @@ def main(argv: list[str] | None = None) -> None:
         if bad:  # cách ly kèm lý do (bronze.ingest_errors) – trước đây chỉ đếm rồi bỏ
             append_once(bad_rows, ERRORS_TABLE, key)
         written[0] += n
-        if args.crash_after_rows and written[0] >= args.crash_after_rows:
+        if crash_after_rows and written[0] >= crash_after_rows:
             # tình huống xấu nhất cho foreachBatch: dữ liệu đã vào Iceberg, checkpoint chưa ghi batch này xong
             log.error(
                 "THỬ CHỊU LỖI: thoát đột ngột sau batch %s (%s dòng đã ghi)",
@@ -337,10 +323,45 @@ def main(argv: list[str] | None = None) -> None:
     )
     writer = (
         writer.trigger(availableNow=True)
-        if args.once
-        else writer.trigger(processingTime=args.trigger)
+        if once
+        else writer.trigger(processingTime=trigger)
     )
-    writer.start().awaitTermination()
+    return writer.start()
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument(
+        "--once",
+        action="store_true",
+        help="Xử lý hết dữ liệu đang có rồi dừng (availableNow)",
+    )
+    p.add_argument(
+        "--trigger", default="1 minute", help="Chu kỳ micro-batch khi chạy liên tục"
+    )
+    p.add_argument("--starting-offsets", default="earliest")
+    p.add_argument("--max-offsets-per-trigger", type=int, default=10000)
+    p.add_argument(
+        "--crash-after-rows",
+        type=int,
+        default=0,
+        help="CHỈ ĐỂ THỬ CHỊU LỖI: thoát đột ngột ngay sau khi ghi đủ N dòng (sau commit Iceberg, trước checkpoint)",
+    )
+    args = p.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+
+    spark = build_session()
+    query = start(
+        spark,
+        trigger=args.trigger,
+        starting_offsets=args.starting_offsets,
+        max_offsets_per_trigger=args.max_offsets_per_trigger,
+        once=args.once,
+        crash_after_rows=args.crash_after_rows,
+    )
+    query.awaitTermination()
 
 
 if __name__ == "__main__":

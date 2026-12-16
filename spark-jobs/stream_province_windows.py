@@ -194,6 +194,45 @@ def new_progress(recent: list[dict], last: int | None) -> list[dict]:
     return [best[b] for b in sorted(best)]
 
 
+def start(
+    spark: SparkSession,
+    window: str = "5 minutes",
+    watermark: str = "10 minutes",
+    trigger: str = "10 seconds",
+    output_mode: str = "update",
+    starting_offsets: str = "latest",
+    checkpoint: str | None = None,
+    once: bool = False,
+):
+    """Bắt đầu truy vấn province_windows trên session cho sẵn; trả (StreamingQuery, thư mục checkpoint).
+    Dùng riêng (main) hoặc chung một ứng dụng Spark với truy vấn khác (stream_demo.py)."""
+    raw = (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", os.environ["JOBLENS_KAFKA_BOOTSTRAP"])
+        .option("subscribePattern", bronze_jobs.TOPIC_PATTERN)
+        .option("startingOffsets", starting_offsets)
+        .option("failOnDataLoss", "false")
+        .load()
+    )
+    counts = windowed_counts(postings_events(raw), window, watermark)
+    ckpt = os.path.join(
+        os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"),
+        checkpoint or f"province_windows_{output_mode}",
+    )
+    writer = (
+        counts.writeStream.queryName("province_windows")
+        .outputMode(output_mode)
+        .foreachBatch(mongo_writer(os.environ["JOBLENS_MONGO_URL"]))
+        .option("checkpointLocation", ckpt)
+    )
+    writer = (
+        writer.trigger(availableNow=True)
+        if once
+        else writer.trigger(processingTime=trigger)
+    )
+    return writer.start(), ckpt
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--window", default="5 minutes")
@@ -218,31 +257,16 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     spark: SparkSession = bronze_jobs.build_session("stream-province-windows")
-    raw = (
-        spark.readStream.format("kafka")
-        .option("kafka.bootstrap.servers", os.environ["JOBLENS_KAFKA_BOOTSTRAP"])
-        .option("subscribePattern", bronze_jobs.TOPIC_PATTERN)
-        .option("startingOffsets", args.starting_offsets)
-        .option("failOnDataLoss", "false")
-        .load()
+    query, ckpt = start(
+        spark,
+        window=args.window,
+        watermark=args.watermark,
+        trigger=args.trigger,
+        output_mode=args.output_mode,
+        starting_offsets=args.starting_offsets,
+        checkpoint=args.checkpoint,
+        once=args.once,
     )
-    counts = windowed_counts(postings_events(raw), args.window, args.watermark)
-    ckpt = os.path.join(
-        os.environ.get("JOBLENS_CHECKPOINT_DIR", "/checkpoints"),
-        args.checkpoint or f"province_windows_{args.output_mode}",
-    )
-    writer = (
-        counts.writeStream.queryName("province_windows")
-        .outputMode(args.output_mode)
-        .foreachBatch(mongo_writer(os.environ["JOBLENS_MONGO_URL"]))
-        .option("checkpointLocation", ckpt)
-    )
-    writer = (
-        writer.trigger(availableNow=True)
-        if args.once
-        else writer.trigger(processingTime=args.trigger)
-    )
-    query = writer.start()
     log.info(
         "bắt đầu: cửa sổ %s, watermark %s, output mode %s, checkpoint %s",
         args.window,

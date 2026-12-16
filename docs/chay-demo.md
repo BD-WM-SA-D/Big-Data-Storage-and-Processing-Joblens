@@ -52,7 +52,7 @@ Quy ước: **T1–T3** = tab Ubuntu trong Windows Terminal; mỗi tab mới ch�
    ✅ `Đã gửi 5 đăng ký` và `Sẵn sàng`.
 4. **Chạy thử 2 phút** (lần đầu sau khi khởi động cụm, Trino và Spark chậm): `bash scripts/demo-live.sh start`, mở
    dashboard Live, thấy các ô ①–⑤ chuyển màu, rồi `bash scripts/demo-live.sh stop`. Đợi 1 phút cho pod tắt hẳn
-   (`bash scripts/demo-live.sh status` ✅ ba dòng job trống).
+   (`bash scripts/demo-live.sh status` ✅ dòng `stream_demo` trống).
 5. Tab trình duyệt theo thứ tự: (1) sơ đồ kiến trúc `docs/kien-truc.md` trên GitHub, (2) **JobLens – Live** đặt
    **Last 15 minutes**, (3) **JobLens – Course requirements**, (4) Kafka UI http://localhost:8081, (5) Airflow
    http://localhost:8082 (đã đăng nhập). Ẩn menu Grafana khi chiếu: thêm `?kiosk` vào cuối địa chỉ (Esc để thoát).
@@ -76,7 +76,7 @@ Khi giảng viên yêu cầu:
 bash scripts/demo-live.sh start
 ```
 
-✅ Ba dòng `Running` (~1 phút), rồi `replay 50 tin/giây`. Trong lúc chờ, chỉ dashboard Live đang **xám** – chưa có
+✅ `stream_demo Running` (~2–3 phút gồm kiểm tra image), rồi `replay 50 tin/giây`. Trong lúc chờ, chỉ dashboard Live đang **xám** – chưa có
 dữ liệu chạy qua.
 
 Sau ~30 giây, đọc từ trái sang phải:
@@ -84,7 +84,7 @@ Sau ~30 giây, đọc từ trái sang phải:
 | Ô | Nói |
 |---|---|
 | ① Kafka (msg/s) | "Tin tuyển dụng 2026 được gửi vào topic `jobs.raw.tinix.v1`, ~50 tin/giây." |
-| ② Spark Structured Streaming 3 / 3 queries | "Ba truy vấn Structured Streaming đọc cùng topic, mỗi micro-batch 10 giây." |
+| ② Spark Structured Streaming 3 / 3 queries | "Một ứng dụng Spark chạy ba truy vấn Structured Streaming song song trên cùng topic – mỗi truy vấn có checkpoint và trigger 10 giây riêng." |
 | ③ Iceberg bronze – new rows | "Bronze lưu nguyên trạng, exactly-once: offset nằm trong checkpoint, mỗi batch ghi Iceberg đúng một lần." |
 | ④ MongoDB – jobs in windows | "Đếm theo cửa sổ 5 phút × tỉnh, có watermark 10 phút cho tin trễ – state trong Spark, kết quả upsert MongoDB." |
 | ⑤ Job alerts sent | "Ghép tin mới với đăng ký của người dùng – stream × bảng đăng ký (broadcast) – ra topic cho app gửi thông báo." |
@@ -136,15 +136,15 @@ từ đầu danh sách tin 2026, nên bảng tin mới có thể lặp tiêu đ�
 bash scripts/demo-live.sh kill
 ```
 
-Trên Live: ② còn **2 / 3**, ③ ngừng tăng, nhưng ① vẫn có tin vào Kafka (tin dồn lại trong Kafka, không mất). Đợi
-~20 giây rồi:
+Trên Live: ② về **0 / 3**, ③ ④ ⑤ ngừng tăng, nhưng ① vẫn có tin vào Kafka (tin dồn lại trong Kafka, không mất).
+Đợi ~20 giây rồi:
 
 ```bash
 bash scripts/demo-live.sh resume
 ```
 
-✅ `bronze_jobs Running`. Sau ~30–60 giây ③ tăng vọt (đọc phần dồn lại từ offset trong checkpoint) rồi về nhịp;
-**Duplicates in bronze vẫn 0**.
+✅ `stream_demo Running`. Sau ~30–60 giây ② về 3 / 3, ③ tăng vọt (cả ba truy vấn đọc phần dồn lại từ offset trong
+checkpoint của mình) rồi về nhịp; **Duplicates in bronze vẫn 0**.
 
 > "Thử trên cụm với 3.000 tin: giết driver, sập đúng sau lúc ghi Iceberg trước lúc ghi checkpoint, tắt cả node Kafka
 > 66 giây – cả ba lần bronze nhận đủ 3.000, 0 trùng." (dashboard Course requirements, hàng ④)
@@ -198,8 +198,8 @@ bash scripts/demo-live.sh stop
 
 | Sự cố | Làm ngay |
 |---|---|
-| `demo-live.sh start` báo `KHÔNG LÊN` | `bash scripts/demo-live.sh stop`, đợi 1 phút, start lại; vẫn lỗi → xem log `~/.cache/joblens/demo-live-*.log`, chuyển sang video |
+| `demo-live.sh start` báo `KHÔNG LÊN` | `bash scripts/demo-live.sh stop`, đợi 1 phút, start lại; vẫn lỗi → xem log `~/.cache/joblens/demo-live-stream_demo.log`, chuyển sang video |
 | Ô Grafana đỏ (⚠) | Di chuột đọc lỗi; thường do Trino vừa khởi động – F5 sau 30 giây; nói tiếp ô khác |
 | Ô ④/⑤ báo bảng không tồn tại | Collection MongoDB chưa có trước lần chạy đầu – sau micro-batch đầu tiên tự hết |
-| Máy chậm, hết RAM | `bash scripts/demo-live.sh status`; dừng bớt: `kubectl delete job -n compute -l joblens-spark-app-prefix=stream-province-windows` |
+| Máy chậm, hết RAM | `bash scripts/demo-live.sh status`; giảm tốc độ gửi: `bash scripts/demo-live.sh rate 50` |
 | Mất kết nối localhost | T1: Ctrl+C rồi `bash scripts/demo-ui.sh` |

@@ -2,18 +2,19 @@
 # Bật / tắt luồng dữ liệu cho buổi demo – đi cùng dashboard Grafana "JobLens – Live" (/d/joblens-live).
 #
 #   bash scripts/demo-live.sh prepare      # trước buổi demo: tạm dừng Airflow, build image, gửi đăng ký cảnh báo mẫu
-#   bash scripts/demo-live.sh start [RATE] # khi giảng viên yêu cầu: bật 3 truy vấn streaming rồi replay tin (mặc định 50 tin/s)
+#   bash scripts/demo-live.sh start [RATE] # khi giảng viên yêu cầu: bật ứng dụng streaming rồi replay tin (mặc định 50 tin/s)
 #   bash scripts/demo-live.sh rate RATE    # đổi tốc độ gửi ngay lúc demo (ví dụ 200) – dashboard thấy sau ~20 giây
-#   bash scripts/demo-live.sh kill         # thử chịu lỗi: giết bronze_jobs giữa lúc tin đang đến (② còn 2/3)
-#   bash scripts/demo-live.sh resume       # chạy lại bronze_jobs từ checkpoint: bắt kịp, ô "trùng" vẫn 0
+#   bash scripts/demo-live.sh kill         # thử chịu lỗi: giết ứng dụng streaming giữa lúc tin đang đến (② về 0/3)
+#   bash scripts/demo-live.sh resume       # chạy lại từ checkpoint: cả 3 truy vấn đọc tiếp, ô "Duplicates" vẫn 0
 #   bash scripts/demo-live.sh stop         # dừng replay và cả 3 truy vấn
 #   bash scripts/demo-live.sh status       # pod đang chạy, RAM
 #
-# 3 truy vấn Spark Structured Streaming (Spark local mode, mỗi job một pod – vừa máy 11 GB):
-#   bronze_jobs          Kafka → Iceberg bronze (exactly-once, checkpoint giữ nguyên qua các buổi)
-#   stream_province_windows  Kafka → cửa sổ 5 phút × tỉnh, watermark → MongoDB province_windows
-#   stream_job_alerts    Kafka × đăng ký cảnh báo → alerts.job_match.v1 + MongoDB job_alerts
-# Hai truy vấn sau dùng checkpoint mới mỗi lần start (bắt đầu từ "bây giờ", không xử lý dồn dữ liệu cũ).
+# Một ứng dụng Spark (spark-jobs/stream_demo.py, local mode, một pod) chạy 3 truy vấn Structured Streaming:
+#   bronze_jobs       Kafka → Iceberg bronze (exactly-once, checkpoint giữ nguyên qua các buổi)
+#   province_windows  Kafka → cửa sổ 5 phút × tỉnh, watermark → MongoDB province_windows
+#   job_alerts        Kafka × đăng ký cảnh báo → alerts.job_match.v1 + MongoDB job_alerts
+# Hai truy vấn sau dùng checkpoint mới mỗi lần start (bắt đầu từ "bây giờ"); resume dùng lại checkpoint đó.
+# (16/12: ba pod riêng không vừa máy 11 GB – pod job_alerts chết, lần nạp image bị giết, exit 137.)
 # Replay: tin Tinix năm 2026 qua deploy/data/replay-tinix.sh (crawl_ts = lúc gửi), chạy nền tới khi stop.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,7 +24,8 @@ cd "$ROOT"
 NS=compute
 LOG="${HOME}/.cache/joblens"
 mkdir -p "$LOG"
-JOBS=(bronze_jobs stream_province_windows stream_job_alerts)
+APP=stream_demo
+STAMP_FILE="${LOG}/demo-live-stamp"
 
 prefix() { echo "$1" | tr '_' '-'; }
 running() {  # running JOB – tên pod đang Running của job (rỗng nếu không có)
@@ -39,7 +41,7 @@ stop_replay() {
 
 start_job() {  # start_job JOB [tham số…] – chạy nền một job streaming (local mode), log ở ~/.cache/joblens
   local j="$1"; shift
-  EXECUTORS=0 DRIVER_MEMORY=1g nohup bash deploy/spark/submit.sh "$j" "$@" >"${LOG}/demo-live-${j}.log" 2>&1 &
+  EXECUTORS=0 DRIVER_MEMORY=2g nohup bash deploy/spark/submit.sh "$j" "$@" >"${LOG}/demo-live-${j}.log" 2>&1 &
 }
 wait_running() {  # wait_running JOB – chờ pod Running (tối đa 5 phút)
   printf "    chờ %-24s" "$1"
@@ -65,26 +67,19 @@ prepare)
   ;;
 start)
   RATE="${2:-50}"
-  for j in "${JOBS[@]}"; do
-    [ -z "$(running "$j")" ] || { echo "$j đang chạy ($(running "$j")) – chạy 'bash scripts/demo-live.sh stop' trước."; exit 1; }
-  done
-  STAMP="$(date +%Y%m%d%H%M%S)"
-  # Nạp image một lần trước: 16/12 ba submit.sh song song cùng nạp image mới vào k3d và đụng nhau ở container
-  # k3d-joblens-tools ("Conflict … already in use") – job thứ hai không lên. Sau bước này submit.sh thấy image có
-  # sẵn trên mọi node và bỏ qua bước nạp.
+  [ -z "$(running "$APP")" ] || { echo "$APP đang chạy ($(running "$APP")) – chạy 'bash scripts/demo-live.sh stop' trước."; exit 1; }
+  date +%Y%m%d%H%M%S >"$STAMP_FILE"
+  # Nạp image một lần trước, khi chưa có pod Spark nào chiếm RAM (16/12: nạp song song đụng nhau ở container
+  # k3d-joblens-tools; nạp lúc máy hết RAM thì bị giết – exit 137).
   echo "==> Kiểm tra image Spark (build/nạp nếu mã đã đổi, ~2 phút)"
   docker rm -f k3d-joblens-tools >/dev/null 2>&1 || true
   load_env
   spark_image >/dev/null
-  echo "==> Bật 3 truy vấn streaming (local mode, mỗi job một pod, lần lượt)"
-  start_job bronze_jobs --trigger "10 seconds"
-  wait_running bronze_jobs
-  start_job stream_province_windows --checkpoint "province_windows_demo_${STAMP}"
-  wait_running stream_province_windows
-  start_job stream_job_alerts --checkpoint "job_alerts_demo_${STAMP}"
-  wait_running stream_job_alerts
-  echo "==> Chờ 30 giây cho Spark khởi tạo truy vấn rồi mới gửi tin"
-  sleep 30
+  echo "==> Bật ứng dụng streaming: 3 truy vấn bronze_jobs, province_windows, job_alerts"
+  start_job "$APP" --checkpoint-suffix "$(cat "$STAMP_FILE")"
+  wait_running "$APP"
+  echo "==> Chờ 45 giây cho Spark khởi tạo 3 truy vấn rồi mới gửi tin"
+  sleep 45
   start_replay "$RATE"
   echo "Dashboard: http://localhost:3000/d/joblens-live (số liệu đổi sau ~20 giây). Dừng: bash scripts/demo-live.sh stop"
   ;;
@@ -95,29 +90,30 @@ rate)
   start_replay "$RATE"
   ;;
 kill)
-  echo "==> Giết bronze_jobs giữa lúc chạy (xóa pod – như máy chạy driver mất điện)"
-  kubectl delete job -n "$NS" -l "joblens-spark-app-prefix=bronze-jobs" --wait=false >/dev/null
-  echo "Trên dashboard: ② còn 2/3, ③ ngừng tăng; tin vẫn vào Kafka. Chạy lại: bash scripts/demo-live.sh resume"
+  echo "==> Giết ứng dụng streaming giữa lúc chạy (xóa pod – như máy chạy driver mất điện)"
+  kubectl delete job -n "$NS" -l "joblens-spark-app-prefix=$(prefix "$APP")" --wait=false >/dev/null
+  echo "Trên dashboard: ② về 0/3, ③④⑤ ngừng tăng; tin vẫn vào Kafka (①). Chạy lại: bash scripts/demo-live.sh resume"
   ;;
 resume)
-  [ -z "$(running bronze_jobs)" ] || { echo "bronze_jobs đang chạy"; exit 1; }
-  start_job bronze_jobs --trigger "10 seconds"
-  wait_running bronze_jobs
-  echo "bronze_jobs đọc tiếp từ offset trong checkpoint – xem ③ tăng vọt rồi về nhịp, ô \"trùng\" vẫn 0"
+  [ -z "$(running "$APP")" ] || { echo "$APP đang chạy"; exit 1; }
+  [ -f "$STAMP_FILE" ] || { echo "Chưa start lần nào – dùng start"; exit 1; }
+  start_job "$APP" --checkpoint-suffix "$(cat "$STAMP_FILE")"
+  wait_running "$APP"
+  echo "Cả 3 truy vấn đọc tiếp từ offset trong checkpoint – ③ tăng vọt rồi về nhịp, ô \"Duplicates in bronze\" vẫn 0"
   ;;
 stop)
-  echo "==> Dừng replay và 3 truy vấn streaming"
+  echo "==> Dừng replay và ứng dụng streaming"
   stop_replay
-  for j in "${JOBS[@]}"; do
+  for j in "$APP" bronze_jobs stream_province_windows stream_job_alerts; do  # kể cả job riêng còn sót
     kubectl delete job -n "$NS" -l "joblens-spark-app-prefix=$(prefix "$j")" --wait=false >/dev/null 2>&1 || true
   done
   echo "Đã gửi lệnh dừng. Bật lại Airflow khi xong demo: bash scripts/demo-mode.sh airflow"
   ;;
 status)
-  for j in "${JOBS[@]}"; do printf "%-24s %s\n" "$j" "$(running "$j" || true)"; done
+  printf "%-24s %s\n" "$APP" "$(running "$APP" || true)"
   printf "%-24s %s\n" "replay" "$(replay_jobs | tr '\n' ' ')"
   bash scripts/demo-mode.sh status
   ;;
 *)
-  sed -n '2,17p' "$0"; exit 1 ;;
+  sed -n '2,18p' "$0"; exit 1 ;;
 esac

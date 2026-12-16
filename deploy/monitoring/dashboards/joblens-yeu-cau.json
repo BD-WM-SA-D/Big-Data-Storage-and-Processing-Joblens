@@ -530,7 +530,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT committed_at AS \"committed at\", operation,\n       element_at(summary, 'added-records') AS \"added rows\", element_at(summary, 'total-records') AS \"total rows\"\nFROM iceberg.silver.\"job_postings$snapshots\" ORDER BY committed_at DESC",
+          "rawSQL": "SELECT committed_at AS committed_at, operation,\n       element_at(summary, 'added-records') AS added_rows, element_at(summary, 'total-records') AS total_rows\nFROM iceberg.silver.\"job_postings$snapshots\" ORDER BY committed_at DESC",
           "format": 1
         }
       ],
@@ -544,7 +544,44 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "committed_at"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "committed at"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "added_rows"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "added rows"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "total_rows"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "total rows"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -576,7 +613,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT 'bronze.jobs_raw' AS \"table\", count(*) AS files, round(avg(file_size_in_bytes) / 1048576.0, 2) AS \"avg MB\",\n       sum(record_count) AS rows FROM iceberg.bronze.\"jobs_raw$files\"\nUNION ALL\nSELECT 'silver.job_postings', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings$files\"\nUNION ALL\nSELECT 'silver.job_postings_snapshot', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings_snapshot$files\"",
+          "rawSQL": "SELECT 'bronze.jobs_raw' AS table, count(*) AS files, round(avg(file_size_in_bytes) / 1048576.0, 2) AS avg_mb,\n       sum(record_count) AS rows FROM iceberg.bronze.\"jobs_raw$files\"\nUNION ALL\nSELECT 'silver.job_postings', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings$files\"\nUNION ALL\nSELECT 'silver.job_postings_snapshot', count(*), round(avg(file_size_in_bytes) / 1048576.0, 2), sum(record_count)\nFROM iceberg.silver.\"job_postings_snapshot$files\"",
           "format": 1
         }
       ],
@@ -590,7 +627,32 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "table"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "table"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "avg_mb"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "avg MB"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -651,7 +713,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT name AS province, round(median_salary_vnd / 1e6, 1) AS median,\n       round(trimmed_mean_salary_vnd / 1e6, 1) AS \"trimmed mean\"\nFROM mongodb.joblens.analytics_salary_by_province ORDER BY postings DESC LIMIT 10",
+          "rawSQL": "SELECT name AS province, round(median_salary_vnd / 1e6, 1) AS median,\n       round(trimmed_mean_salary_vnd / 1e6, 1) AS trimmed_mean\nFROM mongodb.joblens.analytics_salary_by_province ORDER BY postings DESC LIMIT 10",
           "format": 1
         }
       ],
@@ -686,7 +748,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "trimmed mean"
+              "options": "trimmed_mean"
             },
             "properties": [
               {
@@ -695,6 +757,10 @@
                   "mode": "fixed",
                   "fixedColor": "#8F3BB8"
                 }
+              },
+              {
+                "id": "displayName",
+                "value": "trimmed mean"
               }
             ]
           }
@@ -801,7 +867,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT run_at AS \"run at\",\n       round(model.test_rmse_million_vnd, 2) AS \"model RMSE (M VND)\",\n       round(model.baseline_median_rmse_million_vnd, 2) AS \"median-guess RMSE (M VND)\",\n       round(model.test_r2_log, 3) AS \"R² (log)\",\n       plan_checks.broadcast_join AS \"broadcast join\",\n       plan_checks.sort_merge_join AS \"sort-merge join\",\n       plan_checks.bronze_filter_pushed AS \"partition pruning\"\nFROM mongodb.joblens.analytics_runs WHERE model IS NOT NULL ORDER BY run_at DESC LIMIT 5",
+          "rawSQL": "SELECT run_at AS run_at,\n       round(model.test_rmse_million_vnd, 2) AS model_rmse_m_vnd,\n       round(model.baseline_median_rmse_million_vnd, 2) AS median_guess_rmse_m_vnd,\n       round(model.test_r2_log, 3) AS r2_log,\n       plan_checks.broadcast_join AS broadcast_join,\n       plan_checks.sort_merge_join AS sort_merge_join,\n       plan_checks.bronze_filter_pushed AS partition_pruning\nFROM mongodb.joblens.analytics_runs WHERE model IS NOT NULL ORDER BY run_at DESC LIMIT 5",
           "format": 1
         }
       ],
@@ -815,7 +881,92 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "run_at"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "run at"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "model_rmse_m_vnd"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "model RMSE (M VND)"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "median_guess_rmse_m_vnd"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "median-guess RMSE (M VND)"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "r2_log"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "R² (log)"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "broadcast_join"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "broadcast join"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "sort_merge_join"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "sort-merge join"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "partition_pruning"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "partition pruning"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -1024,7 +1175,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT from_name AS \"province A\", to_name AS \"province B\", shared_companies AS \"shared companies\"\nFROM mongodb.joblens.analytics_graph_cross_region ORDER BY shared_companies DESC LIMIT 10",
+          "rawSQL": "SELECT from_name AS province_a, to_name AS province_b, shared_companies AS shared_companies\nFROM mongodb.joblens.analytics_graph_cross_region ORDER BY shared_companies DESC LIMIT 10",
           "format": 1
         }
       ],
@@ -1042,12 +1193,40 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "shared companies"
+              "options": "shared_companies"
             },
             "properties": [
               {
                 "id": "custom.width",
                 "value": 140
+              },
+              {
+                "id": "displayName",
+                "value": "shared companies"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "province_a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "province A"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "province_b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "province B"
               }
             ]
           }
@@ -1169,7 +1348,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT level_code AS level, round(salary_median_vnd / 1e6, 1) AS \"median salary\"\nFROM iceberg.gold.mart_salary_role_region\nWHERE category_source = 'ALL' AND location_code = 'ALL' AND level_code NOT IN ('ALL', 'unknown')\nORDER BY salary_median_vnd DESC NULLS LAST",
+          "rawSQL": "SELECT level_code AS level, round(salary_median_vnd / 1e6, 1) AS median_salary\nFROM iceberg.gold.mart_salary_role_region\nWHERE category_source = 'ALL' AND location_code = 'ALL' AND level_code NOT IN ('ALL', 'unknown')\nORDER BY salary_median_vnd DESC NULLS LAST",
           "format": 1
         }
       ],
@@ -1189,7 +1368,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "median salary"
+              "options": "median_salary"
             },
             "properties": [
               {
@@ -1198,6 +1377,10 @@
                   "mode": "fixed",
                   "fixedColor": "#E0752D"
                 }
+              },
+              {
+                "id": "displayName",
+                "value": "median salary"
               }
             ]
           }
@@ -1242,7 +1425,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT skill_label AS skill, round(100 * share, 1) AS \"% of jobs\"\nFROM iceberg.gold.mart_skill_demand_yearly\nWHERE year = 2025 AND category_source = 'ALL'\nORDER BY share DESC LIMIT 12",
+          "rawSQL": "SELECT skill_label AS skill, round(100 * share, 1) AS pct_of_jobs\nFROM iceberg.gold.mart_skill_demand_yearly\nWHERE year = 2025 AND category_source = 'ALL'\nORDER BY share DESC LIMIT 12",
           "format": 1
         }
       ],
@@ -1262,7 +1445,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "% of jobs"
+              "options": "pct_of_jobs"
             },
             "properties": [
               {
@@ -1271,6 +1454,10 @@
                   "mode": "fixed",
                   "fixedColor": "#3274D9"
                 }
+              },
+              {
+                "id": "displayName",
+                "value": "% of jobs"
               }
             ]
           }
@@ -1328,7 +1515,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT reason, count(*) AS messages, max(ingest_ts) AS \"latest\"\nFROM iceberg.bronze.ingest_errors GROUP BY reason ORDER BY 2 DESC LIMIT 10",
+          "rawSQL": "SELECT reason, count(*) AS messages, max(ingest_ts) AS latest\nFROM iceberg.bronze.ingest_errors GROUP BY reason ORDER BY 2 DESC LIMIT 10",
           "format": 1
         }
       ],
@@ -1342,7 +1529,20 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "latest"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "latest"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -1374,7 +1574,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT replace(run_id, '_s42', '') AS \"noise level\",\n  CAST(round(sum(CASE WHEN mode = 'baseline' THEN ok END) * 100.0 / sum(CASE WHEN mode = 'baseline' THEN total END), 1) AS double) AS baseline,\n  CAST(round(sum(CASE WHEN mode = 'robust' THEN ok END) * 100.0 / sum(CASE WHEN mode = 'robust' THEN total END), 1) AS double) AS robust\nFROM iceberg.lab.noise_metrics GROUP BY 1 ORDER BY 1",
+          "rawSQL": "SELECT replace(run_id, '_s42', '') AS noise_level,\n  CAST(round(sum(CASE WHEN mode = 'baseline' THEN ok END) * 100.0 / sum(CASE WHEN mode = 'baseline' THEN total END), 1) AS double) AS baseline,\n  CAST(round(sum(CASE WHEN mode = 'robust' THEN ok END) * 100.0 / sum(CASE WHEN mode = 'robust' THEN total END), 1) AS double) AS robust\nFROM iceberg.lab.noise_metrics GROUP BY 1 ORDER BY 1",
           "format": 1
         }
       ],
@@ -1420,6 +1620,18 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "noise_level"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "noise level"
+              }
+            ]
           }
         ]
       },
@@ -1462,7 +1674,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT noise_type AS \"noise type\", expected,\n  max(CASE WHEN mode = 'robust' THEN total END) AS jobs,\n  round(max(CASE WHEN mode = 'baseline' THEN rate END) * 100, 1) AS \"baseline %\",\n  round(max(CASE WHEN mode = 'robust' THEN rate END) * 100, 1) AS \"robust %\",\n  round((max(CASE WHEN mode = 'robust' THEN rate END) - max(CASE WHEN mode = 'baseline' THEN rate END)) * 100, 1) AS \"gain (pts)\"\nFROM iceberg.lab.noise_metrics WHERE run_id = 'r20_s42'\nGROUP BY 1, 2 ORDER BY 6 DESC, 1",
+          "rawSQL": "SELECT noise_type AS noise_type, expected,\n  max(CASE WHEN mode = 'robust' THEN total END) AS jobs,\n  round(max(CASE WHEN mode = 'baseline' THEN rate END) * 100, 1) AS baseline_pct,\n  round(max(CASE WHEN mode = 'robust' THEN rate END) * 100, 1) AS robust_pct,\n  round((max(CASE WHEN mode = 'robust' THEN rate END) - max(CASE WHEN mode = 'baseline' THEN rate END)) * 100, 1) AS gain_pts\nFROM iceberg.lab.noise_metrics WHERE run_id = 'r20_s42'\nGROUP BY 1, 2 ORDER BY 6 DESC, 1",
           "format": 1
         }
       ],
@@ -1476,7 +1688,56 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "noise_type"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "noise type"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "baseline_pct"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "baseline %"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "robust_pct"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "robust %"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gain_pts"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "gain (pts)"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
