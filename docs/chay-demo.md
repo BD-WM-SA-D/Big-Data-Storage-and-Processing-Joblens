@@ -1,7 +1,7 @@
 # Chạy demo cuối kỳ – từng bước trên màn hình
 
 Tài liệu dùng **trong buổi demo**: gõ lệnh gì, chỉ vào ô nào, nói câu gì. Yêu cầu môn học ↔ bằng chứng:
-[`yeu-cau-mon-hoc.md`](yeu-cau-mon-hoc.md). Tập dượt, cài lại từ đầu: [`tap-duot-demo.md`](tap-duot-demo.md).
+[`yeu-cau-mon-hoc.md`](yeu-cau-mon-hoc.md). Thành viên khác tự chạy (chuẩn bị máy, bảng lệnh, sự cố): [`huong-dan-chay-demo-cho-nhom.md`](huong-dan-chay-demo-cho-nhom.md).
 (Bản cho checkpoint 26/10 – dashboard `joblens-demo`, dữ liệu VietJobs – nằm trong lịch sử git của file này.)
 
 > **Chỉ nói số đọc trên màn hình hôm đó** (quy tắc repo: không bịa số đo). Số trong ngoặc là của các lần chạy

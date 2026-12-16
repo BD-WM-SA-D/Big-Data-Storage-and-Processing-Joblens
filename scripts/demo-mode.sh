@@ -57,9 +57,11 @@ case "${1:-status}" in
     echo "Giờ chạy: bash deploy/spark/submit.sh bronze_jobs --trigger \"10 seconds\"  (xem docs/demo.md mục 3.1)"
     ;;
   airflow)
-    echo "==> Dừng các job streaming (bronze_jobs, stream_province_windows)"
-    stop_spark_job bronze-jobs
-    stop_spark_job stream-province-windows
+    echo "==> Dừng các job streaming và replay (bronze_jobs, stream_province_windows, stream_job_alerts, stream_demo)"
+    for j in bronze-jobs stream-province-windows stream-job-alerts stream-demo; do stop_spark_job "$j"; done
+    for r in $(kubectl get jobs -n compute -o name 2>/dev/null | grep '/tinix-replay-' || true); do
+      kubectl delete -n compute "$r" --wait=false >/dev/null
+    done
     echo "==> Bật lại Airflow"
     airflow_scale 1
     kubectl rollout status statefulset/airflow-scheduler -n "$NS_AF" --timeout=5m 2>/dev/null \
