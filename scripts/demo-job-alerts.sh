@@ -3,6 +3,7 @@
 #
 #   bash scripts/demo-job-alerts.sh subs    # gửi đăng ký mẫu vào app.alert_subscriptions.v1
 #   bash scripts/demo-job-alerts.sh check   # đọc alerts.job_match.v1, kiểm hợp đồng job_match.v1, đếm theo đăng ký
+#   bash scripts/demo-job-alerts.sh clear   # xóa mọi đăng ký nguoi-xem-… của các lần chạy trước (prepare tự gọi)
 #   bash scripts/demo-job-alerts.sh add "kế toán" "Đà Nẵng" 15   # đăng ký do người xem chọn: từ khóa, tỉnh, lương
 #                                     # tối thiểu (triệu); bỏ điều kiện nào thì để "" – có hiệu lực ở micro-batch sau
 #
@@ -76,6 +77,42 @@ EOF
   send_tsv /tmp/joblens-sub-add.tsv
   echo "Đã gửi. Cảnh báo khớp hiện trên dashboard JobLens – Live sau 1–2 micro-batch (cột \"đăng ký\")."
   ;;
+clear)
+  # Đọc cả topic đăng ký (compacted), tìm đăng ký nguoi-xem-… còn hiệu lực, gửi bản "delete" cho từng cái.
+  # 17/12: 10 đăng ký của các lần chạy thử còn sống, cảnh báo của chúng lấn đăng ký giảng viên vừa tạo.
+  kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+    --topic app.alert_subscriptions.v1 --from-beginning --timeout-ms 10000 2>/dev/null >/tmp/joblens-subs-all.jsonl || true
+  "$PY" - /tmp/joblens-subs-all.jsonl <<'EOF' >/tmp/joblens-subs-clear.tsv
+import json, sys
+from datetime import datetime, timezone
+from joblens_contracts import load_schema
+import jsonschema
+
+latest = {}
+for line in open(sys.argv[1], encoding="utf-8"):
+    try:
+        m = json.loads(line)
+    except ValueError:
+        continue
+    sid = m.get("subscription_id", "")
+    if sid.startswith("nguoi-xem-"):
+        latest[sid] = m  # topic theo thứ tự ghi → bản sau cùng thắng
+now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+schema = load_schema("alert_subscription.v1")
+n = 0
+for sid, m in sorted(latest.items()):
+    if m.get("action") != "upsert":
+        continue
+    d = {"schema_version": "alert_subscription.v1", "subscription_id": sid, "user_id": m["user_id"],
+         "action": "delete", "updated_ts": now}
+    jsonschema.validate(d, schema)
+    print(f"{sid}\t{json.dumps(d)}")
+    n += 1
+print(f"Xóa {n} đăng ký nguoi-xem-… còn hiệu lực", file=sys.stderr)
+EOF
+  if [ -s /tmp/joblens-subs-clear.tsv ]; then send_tsv /tmp/joblens-subs-clear.tsv; fi
+  echo "Xong. Đăng ký mẫu (sub-001, demo-…) giữ nguyên."
+  ;;
 subs)
   "$PY" - <<'EOF' >/tmp/joblens-subs.tsv
 import json
@@ -138,5 +175,5 @@ for m in msgs[:3]:
 EOF
   ;;
 *)
-  sed -n '2,17p' "$0"; exit 1 ;;
+  sed -n '2,18p' "$0"; exit 1 ;;
 esac

@@ -68,7 +68,8 @@ Xong mục 1 thì tắt máy được: `k3d cluster stop joblens`. Dữ liệu c
    k3d cluster start joblens
    ```
    Đợi 3–5 phút, rồi `kubectl get pods -A | grep -v -E "Running|Completed"` ✅ chỉ còn dòng tiêu đề.
-3. **T1** – chuẩn bị (tạm dừng Airflow, build image Spark, gửi 5 đăng ký cảnh báo mẫu):
+3. **T1** – chuẩn bị (tạm dừng Airflow, build image Spark, gửi 5 đăng ký cảnh báo mẫu, xóa đăng ký `nguoi-xem-…`
+   của các lần chạy thử trước):
    ```bash
    bash scripts/demo-live.sh prepare
    ```
@@ -129,6 +130,7 @@ Ghi một dòng vào `deploy/compat.md` (ngày, `git log --oneline -1`, số đ�
 | Lỗi `exit code '137'` khi nạp image | Hết RAM | Dừng luồng (`stop`), đóng ứng dụng nặng trên Windows, chạy lại |
 | Ô ① đứng 0 msg/s mấy phút sau `start` | Replay đang build/nạp image (lần đầu với mã mới) | Đợi; xem `~/.cache/joblens/demo-live-replay.log`. Luôn chạy `prepare` trước buổi demo để tránh |
 | Ô ⑤ / bảng cảnh báo báo `job_alerts does not exist` | Truy vấn cảnh báo chưa chạy lần nào trên máy này | Tự hết sau lần `start` đầu tiên |
+| Bảng cảnh báo không có dòng chữ cam sau `add` | Điều kiện quá hẹp, hoặc còn đăng ký `nguoi-xem-…` cũ lấn chỗ | Đợi 2–3 phút; `bash scripts/demo-job-alerts.sh clear` rồi `add` lại với điều kiện rộng hơn (tỉnh lớn, từ khóa phổ biến) |
 | Ô có ⚠ đỏ | Trino vừa khởi động, hoặc dashboard cũ | F5 sau 30 giây; vẫn lỗi: `bash deploy/monitoring/install.sh` |
 | Dashboard vẫn chữ tiếng Việt / thiếu ô mới | Grafana chưa nạp bản dashboard mới | `bash deploy/monitoring/install.sh` |
 | Mất kết nối `localhost` | port-forward ở T2 bị rơi | T2: Ctrl+C rồi `bash scripts/demo-ui.sh` |

@@ -71,8 +71,9 @@ prepare)
   load_env
   unset JOBLENS_SPARK_IMAGE
   spark_image >"$IMAGE_FILE"
-  echo "==> 3/3 Gửi đăng ký cảnh báo mẫu"
+  echo "==> 3/3 Gửi đăng ký cảnh báo mẫu, xóa đăng ký nguoi-xem-… của các lần chạy trước"
   bash scripts/demo-job-alerts.sh subs
+  bash scripts/demo-job-alerts.sh clear
   echo "Sẵn sàng. Mở Grafana: bash scripts/demo-ui.sh → http://localhost:3000/d/joblens-live"
   ;;
 start)
