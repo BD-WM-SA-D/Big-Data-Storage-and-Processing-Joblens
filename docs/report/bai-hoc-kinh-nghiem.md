@@ -431,6 +431,10 @@ nguyên văn giữa các báo cáo).
 - **Điều rút ra:** trên cụm nhỏ, đơn vị tốn tài nguyên là JVM driver chứ không phải truy vấn – nhiều truy vấn luồng nhẹ
   nên chung một ứng dụng; tách ứng dụng khi cần cô lập lỗi hoặc mở rộng riêng. Kèm theo: build cùng mã hai lần vẫn có thể
   ra image id khác → k3d nạp lại 4,5 phút; lệnh demo ghim tag image sau lần build đầu (`JOBLENS_SPARK_IMAGE`).
+- **Sau đó (17/12):** buổi chạy thử ở 200 tin/giây làm máy đứng hẳn (WSL dùng 1,2 GB swap, lệnh `kubectl` treo):
+  luồng xử lý gấp 4 lần cùng lúc Grafana chạy ~10 truy vấn Trino mỗi 10 giây trên bảng bronze đang lớn dần (ô đếm
+  trùng so cả 3 giờ dữ liệu). Sửa: giới hạn replay 100 tin/giây, ô đếm trùng chỉ 15 phút, dashboard làm mới 15 giây.
+  Bài học: tải của *người xem* (dashboard) cũng là tải của hệ thống – phải tính vào ngân sách tài nguyên như job.
 
 ## 9. Chất lượng dữ liệu và kiểm thử
 

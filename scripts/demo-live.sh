@@ -3,7 +3,7 @@
 #
 #   bash scripts/demo-live.sh prepare      # trước buổi demo: tạm dừng Airflow, build image, gửi đăng ký cảnh báo mẫu
 #   bash scripts/demo-live.sh start [RATE] # khi giảng viên yêu cầu: bật ứng dụng streaming rồi replay tin (mặc định 50 tin/s)
-#   bash scripts/demo-live.sh rate RATE    # đổi tốc độ gửi ngay lúc demo (ví dụ 200) – dashboard thấy sau ~20 giây
+#   bash scripts/demo-live.sh rate RATE    # đổi tốc độ gửi ngay lúc demo (tối đa 100) – dashboard thấy sau ~20 giây
 #   bash scripts/demo-live.sh kill         # thử chịu lỗi: giết ứng dụng streaming giữa lúc tin đang đến (② về 0/3)
 #   bash scripts/demo-live.sh resume       # chạy lại từ checkpoint: cả 3 truy vấn đọc tiếp, ô "Duplicates" vẫn 0
 #   bash scripts/demo-live.sh stop         # dừng replay và cả 3 truy vấn
@@ -52,7 +52,13 @@ wait_running() {  # wait_running JOB – chờ pod Running (tối đa 5 phút)
   if [ -n "$(running "$1")" ]; then echo "Running"; else echo "KHÔNG LÊN – xem ${LOG}/demo-live-${1}.log"; exit 1; fi
 }
 
+MAX_RATE=100  # 17/12: 200 tin/giây làm máy 11 GB hết RAM, Windows đứng (Spark + Trino + Grafana + replay cùng lúc)
+
 start_replay() {  # start_replay RATE – gửi mọi tin 2026 (~42 nghìn) ở RATE tin/giây, chạy nền
+  if [ "$1" -gt "$MAX_RATE" ]; then
+    echo "    ${1} tin/giây quá sức máy demo (17/12 máy đứng ở 200) – dùng ${MAX_RATE}"
+    set -- "$MAX_RATE"
+  fi
   nohup bash deploy/data/replay-tinix.sh 0 "$1" >"${LOG}/demo-live-replay.log" 2>&1 &
   echo "    replay ${1} tin/giây (log: ${LOG}/demo-live-replay.log)"
 }
@@ -91,7 +97,7 @@ start)
   echo "Dashboard: http://localhost:3000/d/joblens-live (số liệu đổi sau ~20 giây). Dừng: bash scripts/demo-live.sh stop"
   ;;
 rate)
-  RATE="${2:?Thiếu tốc độ, ví dụ: bash scripts/demo-live.sh rate 200}"
+  RATE="${2:?Thiếu tốc độ, ví dụ: bash scripts/demo-live.sh rate 100}"
   stop_replay
   sleep 2
   start_replay "$RATE"

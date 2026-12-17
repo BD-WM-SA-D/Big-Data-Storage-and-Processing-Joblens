@@ -101,7 +101,7 @@ Kịch bản lời nói và chỉ ô nào: [`chay-demo.md`](chay-demo.md). Lện
 |---|---|---|
 | Giảng viên: "bật streaming" | `bash scripts/demo-live.sh start` | 1–2 phút sau: ① Kafka ~50 msg/s, ② 3 / 3 queries, ③④⑤ tăng; bảng *Latest jobs* có tin thật |
 | Người xem tự đặt cảnh báo | `bash scripts/demo-job-alerts.sh add "kế toán" "Đà Nẵng" 10` (hỏi giảng viên từ khóa, tỉnh, lương triệu/tháng; bỏ điều kiện nào thì để `""`) | 1–2 micro-batch sau, bảng *Job alerts just sent* có dòng `nguoi-xem-…` |
-| Tăng tải | `bash scripts/demo-live.sh rate 200` | ① lên ~200 msg/s sau 20–30 giây; *Micro-batch time* vẫn dưới 10 s |
+| Tăng tải | `bash scripts/demo-live.sh rate 100` (tối đa 100 – 17/12 máy 11 GB đứng ở 200) | ① lên ~100 msg/s sau 20–30 giây; *Micro-batch time* vẫn dưới 10 s |
 | Chịu lỗi | `bash scripts/demo-live.sh kill` | ② về 0 / 3, ③ ngừng tăng, ① vẫn có tin |
 | ~20 giây sau | `bash scripts/demo-live.sh resume` | ~1 phút: ② về 3 / 3, ③ tăng vọt rồi về nhịp; **Duplicates in bronze = 0** |
 | Đi qua yêu cầu môn học | tab (3), cuộn từ ① đến ⑦ | – |
@@ -132,6 +132,7 @@ Ghi một dòng vào `deploy/compat.md` (ngày, `git log --oneline -1`, số đ�
 | Ô có ⚠ đỏ | Trino vừa khởi động, hoặc dashboard cũ | F5 sau 30 giây; vẫn lỗi: `bash deploy/monitoring/install.sh` |
 | Dashboard vẫn chữ tiếng Việt / thiếu ô mới | Grafana chưa nạp bản dashboard mới | `bash deploy/monitoring/install.sh` |
 | Mất kết nối `localhost` | port-forward ở T2 bị rơi | T2: Ctrl+C rồi `bash scripts/demo-ui.sh` |
+| Máy đứng hẳn (chuột, cửa sổ không phản hồi) | Hết RAM – Windows đổi trang ra đĩa | Grafana: nút **10s/15s** cạnh Refresh → **Off**; đợi 1–2 phút; Ctrl+C lệnh đang treo; `bash scripts/demo-live.sh stop`. Quá 5 phút vẫn đứng: PowerShell `wsl --shutdown`, làm lại mục 2 từ bước bật cụm |
 | Máy chậm, quạt kêu to | Luồng + Trino + Grafana tốn RAM | `bash scripts/demo-live.sh status`; giảm tốc độ: `bash scripts/demo-live.sh rate 50` |
 | Mọi cách đều hỏng | – | Chiếu video dự phòng |
 

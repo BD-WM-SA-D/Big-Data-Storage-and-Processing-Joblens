@@ -9,7 +9,7 @@
   "timezone": "browser",
   "editable": true,
   "graphTooltip": 1,
-  "refresh": "10s",
+  "refresh": "15s",
   "schemaVersion": 41,
   "version": 1,
   "time": {
@@ -69,7 +69,7 @@
       "transparent": true,
       "options": {
         "mode": "markdown",
-        "content": "### Data flowing through the system right now\n**Kafka** <span style=\"color:#3274D9\">■</span> → **Spark Structured Streaming** <span style=\"color:#8F3BB8\">■</span> runs 3 queries in parallel and writes to\n**Iceberg bronze** <span style=\"color:#1F9D74\">■</span> (raw storage, exactly-once) · **MongoDB** <span style=\"color:#E0752D\">■</span> (counts per 5-minute window × province, with watermark) ·\n**job alerts** <span style=\"color:#C4314B\">■</span> (new jobs matched against user subscriptions). Grey = nothing flowing yet; refreshes every 10 s."
+        "content": "### Data flowing through the system right now\n**Kafka** <span style=\"color:#3274D9\">■</span> → **Spark Structured Streaming** <span style=\"color:#8F3BB8\">■</span> runs 3 queries in parallel and writes to\n**Iceberg bronze** <span style=\"color:#1F9D74\">■</span> (raw storage, exactly-once) · **MongoDB** <span style=\"color:#E0752D\">■</span> (counts per 5-minute window × province, with watermark) ·\n**job alerts** <span style=\"color:#C4314B\">■</span> (new jobs matched against user subscriptions). Grey = nothing flowing yet; refreshes every 15 s."
       }
     },
     {
@@ -601,8 +601,8 @@
     {
       "id": 10,
       "type": "stat",
-      "title": "Duplicates in bronze",
-      "description": "Exactly-once: each Kafka message (topic, partition, offset) is exactly one bronze row – even after killing the driver mid-stream (demo-live.sh kill / resume). Last 3 hours.",
+      "title": "Duplicates in bronze (15 min)",
+      "description": "Exactly-once: each Kafka message (topic, partition, offset) is exactly one bronze row – even after killing the driver mid-stream (demo-live.sh kill / resume). Last 15 minutes.",
       "datasource": {
         "type": "trino-datasource",
         "uid": "trino"
@@ -620,7 +620,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT count(*) - count(DISTINCT concat(kafka_topic, ':', CAST(kafka_partition AS varchar), ':',\n                                        CAST(kafka_offset AS varchar))) AS duplicates\nFROM iceberg.bronze.jobs_raw WHERE ingest_ts > current_timestamp - INTERVAL '3' HOUR",
+          "rawSQL": "SELECT count(*) - count(DISTINCT concat(kafka_topic, ':', CAST(kafka_partition AS varchar), ':',\n                                        CAST(kafka_offset AS varchar))) AS duplicates\nFROM iceberg.bronze.jobs_raw WHERE ingest_ts > current_timestamp - INTERVAL '15' MINUTE",
           "format": 1
         }
       ],
