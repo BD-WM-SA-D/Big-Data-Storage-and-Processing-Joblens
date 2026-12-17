@@ -109,7 +109,7 @@ bash scripts/demo-job-alerts.sh add "kế toán" "Đà Nẵng" 10
 ```
 
 ✅ `Đăng ký nguoi-xem-HHMMSS: từ khóa 'kế toán' · Thành phố Đà Nẵng · lương ≥ 10 triệu`. Bỏ điều kiện nào thì để
-`""`. Sau 1–2 micro-batch, bảng **Job alerts just sent** có dòng `nguoi-xem-…` với cột *matched on*.
+`""`. Sau 1–2 micro-batch, bảng **Job alerts just sent** có dòng `nguoi-xem-…` chữ cam, luôn nằm đầu bảng, với cột *matched on*.
 
 > "Đăng ký nằm trên một topic Kafka compacted; job đọc lại nó mỗi micro-batch nên đăng ký mới có hiệu lực ngay, không
 > phải khởi động lại. Mỗi cảnh báo có `match_id` cố định – gửi lặp sau sự cố thì app bỏ được."

@@ -100,7 +100,7 @@ Kịch bản lời nói và chỉ ô nào: [`chay-demo.md`](chay-demo.md). Lện
 | Lúc | Lệnh | Trên dashboard Live |
 |---|---|---|
 | Giảng viên: "bật streaming" | `bash scripts/demo-live.sh start` | 1–2 phút sau: ① Kafka ~50 msg/s, ② 3 / 3 queries, ③④⑤ tăng; bảng *Latest jobs* có tin thật |
-| Người xem tự đặt cảnh báo | `bash scripts/demo-job-alerts.sh add "kế toán" "Đà Nẵng" 10` (hỏi giảng viên từ khóa, tỉnh, lương triệu/tháng; bỏ điều kiện nào thì để `""`) | 1–2 micro-batch sau, bảng *Job alerts just sent* có dòng `nguoi-xem-…` |
+| Người xem tự đặt cảnh báo | `bash scripts/demo-job-alerts.sh add "kế toán" "Đà Nẵng" 10` (hỏi giảng viên từ khóa, tỉnh, lương triệu/tháng; bỏ điều kiện nào thì để `""`) | 1–2 micro-batch sau, bảng *Job alerts just sent* có dòng `nguoi-xem-…` chữ cam ở đầu bảng (điều kiện quá hẹp – tỉnh nhỏ + lương cao – có thể vài phút chưa khớp tin nào) |
 | Tăng tải | `bash scripts/demo-live.sh rate 100` (tối đa 100 – 17/12 máy 11 GB đứng ở 200) | ① lên ~100 msg/s sau 20–30 giây; *Micro-batch time* vẫn dưới 10 s |
 | Chịu lỗi | `bash scripts/demo-live.sh kill` | ② về 0 / 3, ③ ngừng tăng, ① vẫn có tin |
 | ~20 giây sau | `bash scripts/demo-live.sh resume` | ~1 phút: ② về 3 / 3, ③ tăng vọt rồi về nhịp; **Duplicates in bronze = 0** |

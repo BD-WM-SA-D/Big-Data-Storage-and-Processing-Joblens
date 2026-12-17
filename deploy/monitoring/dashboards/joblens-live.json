@@ -1022,7 +1022,7 @@
     {
       "id": 15,
       "type": "table",
-      "title": "Job alerts just sent (new job × subscription)",
+      "title": "Job alerts just sent – your subscriptions first (new job × subscription)",
       "description": "",
       "datasource": {
         "type": "trino-datasource",
@@ -1041,7 +1041,7 @@
             "type": "trino-datasource",
             "uid": "trino"
           },
-          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS seconds_ago,\n       subscription_id, title, matched_on, delay_s\n\nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)\nORDER BY e DESC LIMIT 12",
+          "rawSQL": "SELECT CAST(round(to_unixtime(current_timestamp) - e) AS bigint) AS seconds_ago,\n       subscription_id, title, matched_on, delay_s\n\nFROM (SELECT subscription_id, title, matched_on, delay_s, to_unixtime(with_timezone(matched_ts, 'UTC')) AS e\n      FROM mongodb.joblens.job_alerts)\nWHERE $__unixEpochFilter(e)\nORDER BY CASE WHEN subscription_id LIKE 'nguoi-xem-%' THEN 0 ELSE 1 END, e DESC LIMIT 12",
           "format": 1
         }
       ],
@@ -1085,6 +1085,34 @@
               {
                 "id": "custom.width",
                 "value": 170
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "nguoi-xem-.*",
+                      "result": {
+                        "color": "#FF9830",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
               }
             ]
           },
