@@ -39,6 +39,9 @@ replay_jobs() { kubectl get jobs -n "$NS" -o name 2>/dev/null | grep '/tinix-rep
 
 stop_replay() {
   local j
+  # dừng cả tiến trình replay-tinix.sh chạy nền (nó theo dõi log của job): 17/12 job bị xóa thì tiến trình cũ ghi
+  # "NotFound … Job lỗi" vào log, trông như replay mới hỏng
+  pkill -f "deploy/data/replay-tinix.sh" 2>/dev/null || true
   for j in $(replay_jobs); do kubectl delete -n "$NS" "$j" --wait=false >/dev/null; done
 }
 
@@ -59,8 +62,10 @@ start_replay() {  # start_replay RATE – gửi mọi tin 2026 (~42 nghìn) ở 
     echo "    ${1} tin/giây quá sức máy demo (17/12 máy đứng ở 200) – dùng ${MAX_RATE}"
     set -- "$MAX_RATE"
   fi
-  nohup bash deploy/data/replay-tinix.sh 0 "$1" >"${LOG}/demo-live-replay.log" 2>&1 &
-  echo "    replay ${1} tin/giây (log: ${LOG}/demo-live-replay.log)"
+  local log="${LOG}/demo-live-replay-$(date +%H%M%S).log"
+  nohup bash deploy/data/replay-tinix.sh 0 "$1" >"$log" 2>&1 &
+  ln -sf "$log" "${LOG}/demo-live-replay.log"  # luôn trỏ tới lần replay mới nhất
+  echo "    replay ${1} tin/giây – bắt đầu gửi sau ~1 phút (log: ${LOG}/demo-live-replay.log)"
 }
 
 case "${1:-}" in

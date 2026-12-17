@@ -124,7 +124,7 @@ bash scripts/demo-job-alerts.sh add "kế toán" "Đà Nẵng" 10
 bash scripts/demo-live.sh rate 100
 ```
 
-Sau ~20–30 giây: ô ① lên ~100 tin/s, đường Spark đọc lên theo; *Micro-batch time* tăng nhưng vẫn dưới chu kỳ
+Sau ~1–2 phút (replay mới phải khởi động; ô ① tụt rồi mới lên): ô ① lên ~100 tin/s, đường Spark đọc lên theo; *Micro-batch time* tăng nhưng vẫn dưới chu kỳ
 10 s. (Đo 16/12: trễ p95 của luồng 19–22 s ở 50, 200 và 400 tin/s – không tăng theo tốc độ.) Lần gửi mới bắt đầu lại
 từ đầu danh sách tin 2026, nên bảng tin mới có thể lặp tiêu đề đã thấy.
 

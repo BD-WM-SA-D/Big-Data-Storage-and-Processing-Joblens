@@ -128,6 +128,7 @@ Ghi một dòng vào `deploy/compat.md` (ngày, `git log --oneline -1`, số đ�
 | `start` báo `KHÔNG LÊN` | Thường do RAM hoặc nạp image | `bash scripts/demo-live.sh stop`, đợi 1 phút, `start` lại; xem `~/.cache/joblens/demo-live-stream_demo.log` |
 | Log có `Conflict … k3d-joblens-tools … already in use` | Lần nạp image trước bị ngắt giữa chừng | `docker rm -f k3d-joblens-tools` rồi chạy lại lệnh |
 | Lỗi `exit code '137'` khi nạp image | Hết RAM | Dừng luồng (`stop`), đóng ứng dụng nặng trên Windows, chạy lại |
+| Sau `rate`, ô ① tụt xuống rồi 1–2 phút sau mới lên | Bình thường: `rate` xóa replay cũ, replay mới phải khởi động pod và đọc 46.727 tin từ S3 trước khi gửi | Đợi; nói trước với người xem "tốc độ mới hiện sau khoảng 1 phút" |
 | Ô ① đứng 0 msg/s mấy phút sau `start` | Replay đang build/nạp image (lần đầu với mã mới) | Đợi; xem `~/.cache/joblens/demo-live-replay.log`. Luôn chạy `prepare` trước buổi demo để tránh |
 | Ô ⑤ / bảng cảnh báo báo `job_alerts does not exist` | Truy vấn cảnh báo chưa chạy lần nào trên máy này | Tự hết sau lần `start` đầu tiên |
 | Bảng cảnh báo không có dòng chữ cam sau `add` | Điều kiện quá hẹp, hoặc còn đăng ký `nguoi-xem-…` cũ lấn chỗ | Đợi 2–3 phút; `bash scripts/demo-job-alerts.sh clear` rồi `add` lại với điều kiện rộng hơn (tỉnh lớn, từ khóa phổ biến) |
